@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CH 00 · 總覽 · Design Tokens 教學</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    { "imports": { "vue": "https://unpkg.com/vue@3.4.27/dist/vue.esm-browser.prod.js" } }
+  </script>
+  <style>
+    :root {
+      --color-bg: oklch(0.98 0 0);
+      --color-surface: oklch(1 0 0);
+      --color-text: oklch(0.2 0 0);
+      --color-text-muted: oklch(0.5 0 0);
+      --color-border: oklch(0.9 0 0);
+      --color-primary: oklch(0.55 0.22 264);
+      --color-primary-soft: oklch(0.93 0.06 264);
+      --color-code-bg: oklch(0.96 0 0);
+      --color-spec: oklch(0.55 0.22 264);
+    }
+    [data-theme="dark"] {
+      --color-bg: oklch(0.15 0 0);
+      --color-surface: oklch(0.2 0 0);
+      --color-text: oklch(0.95 0 0);
+      --color-text-muted: oklch(0.65 0 0);
+      --color-border: oklch(0.3 0 0);
+      --color-code-bg: oklch(0.12 0 0);
+      --color-primary-soft: oklch(0.25 0.1 264);
+    }
+    body {
+      background: var(--color-bg);
+      color: var(--color-text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      margin: 0; min-height: 100vh;
+      display: flex; flex-direction: column;
+    }
+    .surface { background: var(--color-surface); border: 1px solid var(--color-border); }
+    code { background: var(--color-code-bg); padding: 1px 6px; border-radius: 4px; font-size: 0.9em; font-family: ui-monospace, "SF Mono", monospace; }
+    pre { background: var(--color-code-bg); padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.55; }
+    pre code { padding: 0; background: transparent; }
+    .spec-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--color-primary-soft); color: var(--color-spec); padding: 4px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .slide-enter { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .progress-bar { height: 3px; background: var(--color-border); position: relative; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--color-primary), oklch(0.65 0.2 30)); transition: width 0.3s ease; }
+    .nav-btn { transition: all 0.15s; }
+    .nav-btn:not(:disabled):hover { transform: translateY(-1px); }
+    .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .micro-card { cursor: pointer; transition: all 0.15s; border: 2px solid transparent; }
+    .micro-card.active { border-color: var(--color-primary); background: var(--color-primary-soft); }
+    .micro-card:not(.active):hover { border-color: var(--color-border); }
+    kbd { font-family: ui-monospace, monospace; font-size: 0.7rem; }
+  </style>
+</head>
+<body>
+  <div id="app" class="flex-1 flex flex-col">
+    <header class="surface border-x-0 border-t-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-4 text-sm">
+        <a href="index.html" class="hover:underline" :style="{ color: 'var(--color-text-muted)' }">← 封面</a>
+        <span class="font-bold">第 0 章 · 總覽</span>
+        <div class="flex-1 progress-bar rounded-full">
+          <div class="progress-fill" :style="{ width: ((currentIndex + 1) / slides.length * 100) + '%' }"></div>
+        </div>
+        <span class="font-mono text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ currentIndex + 1 }} / {{ slides.length }}</span>
+        <button @click="toggleTheme" class="px-2 py-1 rounded border" :style="{ borderColor: 'var(--color-border)' }">{{ theme === 'dark' ? '☀' : '🌙' }}</button>
+      </div>
+    </header>
+
+    <main class="flex-1 flex items-start justify-center p-6 md:p-10">
+      <article :key="currentIndex" class="slide-enter w-full max-w-4xl">
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          <span class="spec-badge"><span>📖</span><span>{{ currentSlide.spec }}</span></span>
+          <a v-if="currentSlide.specUrl" :href="currentSlide.specUrl" target="_blank"
+             class="text-xs hover:underline" :style="{ color: 'var(--color-text-muted)' }">查看原文 ↗</a>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold mb-6 leading-tight">{{ currentSlide.title }}</h1>
+        <div class="prose-content" v-html="currentSlide.body"></div>
+
+        <div v-if="currentSlide.id === 'dialects'" class="mt-6">
+          <div class="flex flex-wrap gap-2 mb-3">
+            <button v-for="d in dialects" :key="d.id"
+                    @click="selectedDialect = d.id"
+                    class="micro-card px-4 py-2 rounded-lg text-sm font-medium surface"
+                    :class="{ active: selectedDialect === d.id }">
+              {{ d.name }}
+            </button>
+          </div>
+<pre><code>{{ dialects.find(d => d.id === selectedDialect)?.code }}</code></pre>
+          <p class="text-xs mt-3" :style="{ color: 'var(--color-text-muted)' }">
+            {{ dialects.find(d => d.id === selectedDialect)?.note }}
+          </p>
+        </div>
+
+        <div v-if="currentSlide.id === 'modules'" class="mt-6 grid md:grid-cols-3 gap-3">
+          <div v-for="m in modules" :key="m.id"
+               @click="selectedModule = m.id"
+               class="micro-card surface rounded-xl p-4"
+               :class="{ active: selectedModule === m.id }">
+            <div class="text-2xl mb-2">{{ m.icon }}</div>
+            <div class="font-bold mb-1">{{ m.name }}</div>
+            <div class="text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ m.summary }}</div>
+          </div>
+        </div>
+        <div v-if="currentSlide.id === 'modules'" class="mt-4 p-4 rounded-xl surface">
+          <p class="text-sm font-bold mb-2">{{ modules.find(m => m.id === selectedModule).name }} 解決的問題</p>
+          <p class="text-sm" :style="{ color: 'var(--color-text-muted)' }">{{ modules.find(m => m.id === selectedModule).problem }}</p>
+        </div>
+
+        <div v-if="currentSlide.id === 'paths'" class="mt-6 space-y-3">
+          <button v-for="r in roles" :key="r.id"
+                  @click="selectedRole = r.id"
+                  class="micro-card surface rounded-xl p-4 w-full text-left"
+                  :class="{ active: selectedRole === r.id }">
+            <div class="flex items-center gap-3">
+              <span class="text-2xl">{{ r.icon }}</span>
+              <div class="flex-1">
+                <div class="font-bold">{{ r.name }}</div>
+                <div class="text-xs font-mono mt-1" :style="{ color: 'var(--color-text-muted)' }">{{ r.path }}</div>
+              </div>
+            </div>
+            <div v-if="selectedRole === r.id" class="text-xs mt-3 pt-3 border-t" :style="{ color: 'var(--color-text-muted)', borderColor: 'var(--color-border)' }">
+              {{ r.tip }}
+            </div>
+          </button>
+        </div>
+      </article>
+    </main>
+
+    <footer class="surface border-x-0 border-b-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-3">
+        <button @click="prev" :disabled="atFirst" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium border"
+                :style="{ borderColor: 'var(--color-border)' }">← 上一頁</button>
+        <div class="flex-1 flex items-center justify-center gap-2 text-sm">
+          <span :style="{ color: 'var(--color-text-muted)' }">跳到</span>
+          <input v-model.number="pageInput" @keyup.enter="jumpTo" type="number" :min="1" :max="slides.length"
+                 class="w-14 px-2 py-1 rounded border text-center"
+                 :style="{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }">
+          <span :style="{ color: 'var(--color-text-muted)' }">/ {{ slides.length }}</span>
+        </div>
+        <button @click="next" class="nav-btn px-4 py-2 rounded-lg text-sm font-bold"
+                :style="{ background: 'var(--color-primary)', color: 'white' }">
+          {{ atLast ? '進入第 1 章 →' : '下一頁 →' }}
+        </button>
+      </div>
+      <div class="text-center pb-3 text-xs" :style="{ color: 'var(--color-text-muted)' }">
+        鍵盤 <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">←</kbd> / <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">→</kbd> 翻頁 · 進度自動存
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { createApp, ref, computed, onMounted, onUnmounted, watch } from 'vue';
+    const SPEC_BASE = 'https://www.designtokens.org/tr/2025.10/';
+    const CHAPTER_ID = '00';
+    const NEXT_CHAPTER = '01-format.html';
+    const PREV_CHAPTER = 'index.html';
+
+    createApp({
+      setup() {
+        const theme = ref('light');
+        const currentIndex = ref(0);
+        const pageInput = ref(1);
+        const selectedDialect = ref('dtcg');
+        const selectedModule = ref('format');
+        const selectedRole = ref('frontend');
+
+        const slides = [
+          { id: 'cover',
+            spec: '本章導語',
+            specUrl: SPEC_BASE,
+            title: '為什麼前端要在乎 Design Tokens？',
+            body: `<p class="text-lg leading-relaxed mb-4" style="color: var(--color-text-muted)">這一章我們先不寫 code，只回答三件事：</p>
+              <ol class="space-y-3 text-base mb-6">
+                <li class="flex gap-3"><span class="font-mono text-sm" style="color: var(--color-primary)">Q1</span><span>為什麼今天會有「Design Tokens」這個東西？(它在解什麼問題)</span></li>
+                <li class="flex gap-3"><span class="font-mono text-sm" style="color: var(--color-primary)">Q2</span><span>W3C DTCG 又是什麼？跟 Style Dictionary、Tailwind、Figma 什麼關係？</span></li>
+                <li class="flex gap-3"><span class="font-mono text-sm" style="color: var(--color-primary)">Q3</span><span>SPEC 三模組（Format / Color / Resolver）各自做什麼？</span></li>
+              </ol>
+              <div class="surface rounded-xl p-4 text-sm" style="background: var(--color-primary-soft); border-color: transparent;">
+                <strong>本章共 8 頁</strong>，看完你會：知道 DTCG 是什麼、能跟同事用一頁圖解釋三模組、能挑選適合自己角色的學習路徑。
+              </div>` },
+          { id: 'story',
+            spec: 'SPEC § Format §1 Introduction',
+            specUrl: SPEC_BASE + 'format/#introduction',
+            title: '一個常見的故事：改色四次',
+            body: `<p class="mb-4">設計師在 Figma 把品牌主色從 <code>#0066ff</code> 改成 <code>#0052cc</code>。於是：</p>
+              <ol class="space-y-3 mb-6">
+                <li class="surface rounded-lg p-3 text-sm">1️⃣ 你打開 <code>tailwind.config.ts</code>，改 <code>theme.colors.brand</code> — <strong>改第 1 次</strong></li>
+                <li class="surface rounded-lg p-3 text-sm">2️⃣ 想起 Email 樣板裡也寫死了 <code>#0066ff</code> — <strong>改第 2 次</strong></li>
+                <li class="surface rounded-lg p-3 text-sm">3️⃣ iOS App 有自己的 <code>Colors.swift</code> — <strong>改第 3 次</strong></li>
+                <li class="surface rounded-lg p-3 text-sm">4️⃣ QA 發現 Storybook 某 Badge 還是舊色（<code>style="background:#0066ff"</code>） — <strong>改第 4 次</strong></li>
+              </ol>
+              <div class="p-4 rounded-xl" style="background: var(--color-primary-soft);">
+                <strong>問題不是「改色很難」，而是同一個色值散落在各種「方言」裡</strong> — 設計工具、CSS、JS、iOS、Android、Email…每處都有自己的格式。
+              </div>` },
+          { id: 'definition',
+            spec: 'SPEC § Format §2 Terminology · Design Token',
+            specUrl: SPEC_BASE + 'format/#design-token',
+            title: 'Design Tokens 是什麼？',
+            body: `<p class="text-lg mb-6">把 UI 上「會被多處引用的設計決策」抽出來，存成 <strong>一份跨工具可讀的資料</strong>。</p>
+              <div class="grid md:grid-cols-2 gap-3 mb-6">
+                <div class="surface rounded-xl p-4">
+                  <div class="text-xs font-bold mb-2" style="color: var(--color-text-muted)">最常被抽出的東西</div>
+                  <ul class="space-y-1 text-sm">
+                    <li>🎨 顏色（brand primary、bg、text）</li>
+                    <li>🔤 字體（family、size、weight）</li>
+                    <li>📐 間距與圓角</li>
+                    <li>🌫 陰影與動畫曲線</li>
+                  </ul>
+                </div>
+                <div class="surface rounded-xl p-4">
+                  <div class="text-xs font-bold mb-2" style="color: var(--color-text-muted)">產出物可以是…</div>
+                  <ul class="space-y-1 text-sm font-mono">
+                    <li>→ CSS variables</li>
+                    <li>→ TypeScript const</li>
+                    <li>→ Swift / Kotlin</li>
+                    <li>→ JSON / XML</li>
+                  </ul>
+                </div>
+              </div>
+              <p class="text-sm" style="color: var(--color-text-muted)">💡 SPEC 把每顆 token 定義為 JSON object，至少要有 <code>$value</code>。後面章節會慢慢看。</p>` },
+          { id: 'dialects',
+            spec: '導論 · 各工具的歷史 JSON 方言',
+            specUrl: SPEC_BASE,
+            title: 'DTCG 統一了各家方言',
+            body: `<p class="mb-4">DTCG 出現之前每個工具都有自己的 JSON 格式。下面點各 tab 看「同一個顏色」在不同工具的寫法：</p>` },
+          { id: 'modules',
+            spec: 'SPEC 三模組地圖',
+            specUrl: SPEC_BASE,
+            title: 'SPEC 三模組地圖',
+            body: `<p class="mb-4">DTCG 2025.10 由三個獨立但互補的模組組成。點任一個看它的職責：</p>` },
+          { id: 'ecosystem',
+            spec: '生態系現況（2026 Q2）',
+            specUrl: 'https://styledictionary.com/',
+            title: '誰在用、誰在追？工具現況',
+            body: `<p class="mb-4">SPEC 才剛 Final 半年，<strong>沒有任何工具 100% 支援所有模組</strong>。本教學以 Style Dictionary v5 為主，因為它是業界主流：</p>
+              <div class="surface rounded-xl overflow-hidden mb-4">
+                <table class="w-full text-sm">
+                  <thead><tr style="background: var(--color-code-bg)">
+                    <th class="text-left p-3">工具</th>
+                    <th class="text-left p-3">角色</th>
+                    <th class="text-left p-3">DTCG 2025.10 支援</th>
+                  </tr></thead>
+                  <tbody>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Tokens Studio (Figma)</td>
+                      <td class="p-3 text-xs" style="color: var(--color-text-muted)">設計師端</td>
+                      <td class="p-3 text-xs">🟢 高 — 需手動切到 DTCG 格式</td>
+                    </tr>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Style Dictionary v5</td>
+                      <td class="p-3 text-xs" style="color: var(--color-text-muted)">前端 build</td>
+                      <td class="p-3 text-xs">🟡 中 — Format 對齊、Resolver 未支援</td>
+                    </tr>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Terrazzo</td>
+                      <td class="p-3 text-xs" style="color: var(--color-text-muted)">原生 DTCG build</td>
+                      <td class="p-3 text-xs">🟢 最高 — SPEC 編輯主導</td>
+                    </tr>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Tailwind CSS v4</td>
+                      <td class="p-3 text-xs" style="color: var(--color-text-muted)">前端消費</td>
+                      <td class="p-3 text-xs">🟢 高 — OKLCH-first，與 Color 模組對齊</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="text-xs" style="color: var(--color-text-muted)">第 4 章會帶你跑完 Style Dictionary v5 → Tailwind v4 → Nuxt 完整鏈路。</p>` },
+          { id: 'paths',
+            spec: '依角色推薦學習路徑',
+            specUrl: SPEC_BASE,
+            title: '選你的學習路徑',
+            body: `<p class="mb-4">不同角色適合不同的閱讀順序。點任一個看詳細建議：</p>` },
+          { id: 'next',
+            spec: '進入 Format 模組',
+            specUrl: SPEC_BASE + 'format/',
+            title: '本章 ✅ 完成！下一站：Format 模組',
+            body: `<div class="space-y-4 mb-6">
+                <p class="text-lg">這一章你帶走了：</p>
+                <ul class="space-y-2 text-sm">
+                  <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 知道 DTCG 在解什麼問題（方言統一）</li>
+                  <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 三模組地圖：Format / Color / Resolver</li>
+                  <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 工具現況概況</li>
+                </ul>
+              </div>
+              <div class="surface rounded-xl p-5" style="background: var(--color-primary-soft);">
+                <p class="font-bold mb-2">下一章：Format 模組 (12 頁)</p>
+                <p class="text-sm" style="color: var(--color-text-muted)">
+                  從一個三行的 <code>tokens.json</code> 開始，學會 <code>$value</code>、<code>$type</code>、巢狀 Group、別名引用語法、Composite Types。配合 Style Dictionary v5 跑出 CSS variables。
+                </p>
+              </div>` }
+        ];
+
+        const dialects = [
+          { id: 'sd-v3', name: 'Style Dictionary v3 (舊)',
+            code: `{
+  "color": {
+    "brand": {
+      "value": "#0066ff",
+      "type": "color"
+    }
+  }
+}`,
+            note: '舊版用 value 與 type，沒 $ 前綴。已被 DTCG 取代。' },
+          { id: 'theo', name: 'Theo (Salesforce)',
+            code: `{
+  "props": {
+    "color_brand": {
+      "value": "#0066ff",
+      "category": "color"
+    }
+  }
+}`,
+            note: 'Theo 是 Salesforce 早期方案，與 DTCG 差異大，現已較少用。' },
+          { id: 'figma-old', name: 'Tokens Studio (早期)',
+            code: `{
+  "color": {
+    "brand": {
+      "value": "#0066ff",
+      "type": "color"
+    }
+  }
+}`,
+            note: 'Tokens Studio 早期格式類似 SD v3。新版可切換到 DTCG。' },
+          { id: 'dtcg', name: 'DTCG 2025.10 ⭐',
+            code: `{
+  "color": {
+    "brand": {
+      "$value": "#0066ff",
+      "$type": "color",
+      "$description": "品牌主色"
+    }
+  }
+}`,
+            note: 'SPEC 標準格式：所有保留字以 $ 開頭。所有工具都在追這個。' }
+        ];
+
+        const modules = [
+          { id: 'format', icon: '📋', name: 'Format', summary: 'JSON 語法基底',
+            problem: 'JSON 該怎麼長、token 之間怎麼引用、Composite 型別怎麼定義。這個模組是其他兩個的基礎。' },
+          { id: 'color', icon: '🎨', name: 'Color', summary: '色彩空間規範',
+            problem: 'sRGB hex 表達不出 iPhone Pro 螢幕的廣色域。Color 模組定義 14 種色彩空間（含 OKLCH、Display P3）與互轉規則。' },
+          { id: 'resolver', icon: '🔀', name: 'Resolver', summary: '多主題條件解析',
+            problem: '2 主題 × 3 品牌 × 2 密度 = 12 份重複 token。Resolver 用 sets + modifiers 寫一份基底 + 幾份覆蓋，自動推導所有組合。' }
+        ];
+
+        const roles = [
+          { id: 'frontend', icon: '👨‍💻', name: '前端工程師（消費者）',
+            path: '00 → 04 → 01 → 02 → 03',
+            tip: '你的主要工作是消費 token，先看 Nuxt 整合最有感。看完實戰再回頭補 Format 觀念。' },
+          { id: 'maintainer', icon: '🏗️', name: '設計系統維護者',
+            path: '00 → 01 → 02 → 03 → 04（依序）',
+            tip: '按章節順序，把 SPEC 三模組徹底搞清楚再進實戰。建議搭配 .md 完整論述。' },
+          { id: 'manager', icon: '🎯', name: '技術主管（評估導入）',
+            path: '00 → 04 進階篇 → 03 進階篇',
+            tip: '看「成本、團隊負擔、長期維護」三件事。重點是第 3 章 permutation 數學與第 4 章 CI 章節。' }
+        ];
+
+        const currentSlide = computed(() => slides[currentIndex.value]);
+        const atFirst = computed(() => currentIndex.value === 0);
+        const atLast = computed(() => currentIndex.value === slides.length - 1);
+
+        function next() {
+          if (atLast.value) { window.location.href = NEXT_CHAPTER; }
+          else { currentIndex.value++; pageInput.value = currentIndex.value + 1; }
+        }
+        function prev() {
+          if (atFirst.value) { window.location.href = PREV_CHAPTER; }
+          else { currentIndex.value--; pageInput.value = currentIndex.value + 1; }
+        }
+        function jumpTo() {
+          const n = Math.max(1, Math.min(slides.length, pageInput.value));
+          currentIndex.value = n - 1;
+          pageInput.value = n;
+        }
+
+        function onKey(e) {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+          if (e.key === 'ArrowLeft') prev();
+          if (e.key === 'ArrowRight') next();
+        }
+
+        watch(currentIndex, (v) => {
+          localStorage.setItem('dt-tutorial-' + CHAPTER_ID, v);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+
+        function toggleTheme() {
+          theme.value = theme.value === 'light' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', theme.value);
+          localStorage.setItem('dt-tutorial-theme', theme.value);
+        }
+
+        onMounted(() => {
+          const savedTheme = localStorage.getItem('dt-tutorial-theme');
+          if (savedTheme) { theme.value = savedTheme; document.documentElement.setAttribute('data-theme', savedTheme); }
+          if (window.location.hash === '#last') {
+            currentIndex.value = slides.length - 1;
+            pageInput.value = slides.length;
+          } else {
+            const saved = localStorage.getItem('dt-tutorial-' + CHAPTER_ID);
+            if (saved !== null) {
+              const n = parseInt(saved, 10);
+              if (!isNaN(n) && n >= 0 && n < slides.length) {
+                currentIndex.value = n;
+                pageInput.value = n + 1;
+              }
+            }
+          }
+          window.addEventListener('keydown', onKey);
+        });
+        onUnmounted(() => window.removeEventListener('keydown', onKey));
+
+        return {
+          theme, currentIndex, currentSlide, slides, pageInput, atFirst, atLast,
+          selectedDialect, selectedModule, selectedRole,
+          dialects, modules, roles,
+          next, prev, jumpTo, toggleTheme
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

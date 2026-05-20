@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CH 03 · Resolver 模組 · Design Tokens 教學</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    { "imports": { "vue": "https://unpkg.com/vue@3.4.27/dist/vue.esm-browser.prod.js" } }
+  </script>
+  <style>
+    :root {
+      --color-bg: oklch(0.98 0 0);
+      --color-surface: oklch(1 0 0);
+      --color-text: oklch(0.2 0 0);
+      --color-text-muted: oklch(0.5 0 0);
+      --color-border: oklch(0.9 0 0);
+      --color-primary: oklch(0.55 0.22 264);
+      --color-primary-soft: oklch(0.93 0.06 264);
+      --color-code-bg: oklch(0.96 0 0);
+      --color-spec: oklch(0.55 0.22 264);
+      --color-warn-bg: oklch(0.95 0.08 80);
+      --color-warn: oklch(0.4 0.2 80);
+    }
+    [data-theme="dark"] {
+      --color-bg: oklch(0.15 0 0);
+      --color-surface: oklch(0.2 0 0);
+      --color-text: oklch(0.95 0 0);
+      --color-text-muted: oklch(0.65 0 0);
+      --color-border: oklch(0.3 0 0);
+      --color-code-bg: oklch(0.12 0 0);
+      --color-primary-soft: oklch(0.25 0.1 264);
+      --color-warn-bg: oklch(0.3 0.08 80);
+      --color-warn: oklch(0.85 0.15 80);
+    }
+    body { background: var(--color-bg); color: var(--color-text); font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .surface { background: var(--color-surface); border: 1px solid var(--color-border); }
+    code { background: var(--color-code-bg); padding: 1px 6px; border-radius: 4px; font-size: 0.9em; font-family: ui-monospace, monospace; }
+    pre { background: var(--color-code-bg); padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.55; }
+    pre code { padding: 0; background: transparent; }
+    .spec-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--color-primary-soft); color: var(--color-spec); padding: 4px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .warn-box { background: var(--color-warn-bg); color: var(--color-warn); padding: 12px 16px; border-radius: 10px; font-size: 0.875rem; }
+    .slide-enter { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .progress-bar { height: 3px; background: var(--color-border); overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--color-primary), oklch(0.65 0.2 30)); transition: width 0.3s ease; }
+    .nav-btn { transition: all 0.15s; }
+    .nav-btn:not(:disabled):hover { transform: translateY(-1px); }
+    .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .micro-card { cursor: pointer; transition: all 0.15s; border: 2px solid transparent; }
+    .micro-card.active { border-color: var(--color-primary); background: var(--color-primary-soft); }
+    .micro-card:not(.active):hover { border-color: var(--color-border); }
+    input[type=range] { accent-color: var(--color-primary); width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="app" class="flex-1 flex flex-col">
+    <header class="surface border-x-0 border-t-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-4 text-sm">
+        <a href="index.html" class="hover:underline" :style="{ color: 'var(--color-text-muted)' }">← 封面</a>
+        <span class="font-bold">第 3 章 · Resolver</span>
+        <div class="flex-1 progress-bar rounded-full">
+          <div class="progress-fill" :style="{ width: ((currentIndex + 1) / slides.length * 100) + '%' }"></div>
+        </div>
+        <span class="font-mono text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ currentIndex + 1 }} / {{ slides.length }}</span>
+        <button @click="toggleTheme" class="px-2 py-1 rounded border" :style="{ borderColor: 'var(--color-border)' }">{{ theme === 'dark' ? '☀' : '🌙' }}</button>
+      </div>
+    </header>
+
+    <main class="flex-1 flex items-start justify-center p-6 md:p-10">
+      <article :key="currentIndex" class="slide-enter w-full max-w-4xl">
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          <span class="spec-badge"><span>📖</span><span>{{ currentSlide.spec }}</span></span>
+          <a v-if="currentSlide.specUrl" :href="currentSlide.specUrl" target="_blank"
+             class="text-xs hover:underline" :style="{ color: 'var(--color-text-muted)' }">查看原文 ↗</a>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold mb-6 leading-tight">{{ currentSlide.title }}</h1>
+        <div class="prose-content" v-html="currentSlide.body"></div>
+
+        <!-- DEMO: Resolver playground (slide 'resolver-demo') -->
+        <div v-if="currentSlide.id === 'resolver-demo'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 切換 input，看 resolver 解析後的 token 變化</p>
+          <div class="grid md:grid-cols-2 gap-3 mb-4">
+            <div>
+              <label class="text-xs font-mono block mb-1">theme</label>
+              <div class="flex gap-1">
+                <button v-for="t in ['light', 'dark']" :key="t" @click="resolverInput.theme = t"
+                        class="micro-card px-2 py-1 rounded text-xs surface flex-1"
+                        :class="{ active: resolverInput.theme === t }">{{ t }}</button>
+              </div>
+            </div>
+            <div>
+              <label class="text-xs font-mono block mb-1">brand</label>
+              <div class="flex gap-1">
+                <button v-for="b in ['acme', 'subbrand']" :key="b" @click="resolverInput.brand = b"
+                        class="micro-card px-2 py-1 rounded text-xs surface flex-1"
+                        :class="{ active: resolverInput.brand === b }">{{ b }}</button>
+              </div>
+            </div>
+          </div>
+          <p class="text-xs mb-1" :style="{ color: 'var(--color-text-muted)' }">解析後的 token：</p>
+          <div class="space-y-1">
+            <div v-for="(t, p) in resolvedTokens" :key="p" class="flex items-center gap-2 text-sm">
+              <span v-if="t.isColor" class="w-4 h-4 rounded border" :style="{ background: t.value, borderColor: 'var(--color-border)' }"></span>
+              <span class="font-mono text-xs flex-1">{{ p }}</span>
+              <span class="font-mono text-xs">{{ t.value }}</span>
+              <span class="text-xs px-1.5 py-0.5 rounded font-mono" :style="{ background: 'var(--color-code-bg)' }">{{ t.source }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- DEMO: Permutation calculator (slide 'permutation') -->
+        <div v-if="currentSlide.id === 'permutation'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 拉滑桿改 modifier 數量 / 每個 modifier 選項數，看組合數爆炸</p>
+          <div class="grid md:grid-cols-2 gap-4 mb-4">
+            <div>
+              <label class="text-xs font-mono">Modifier 個數：{{ permModifiers }}</label>
+              <input type="range" min="1" max="8" v-model.number="permModifiers">
+            </div>
+            <div>
+              <label class="text-xs font-mono">每個 modifier 選項數：{{ permOptions }}</label>
+              <input type="range" min="2" max="6" v-model.number="permOptions">
+            </div>
+          </div>
+          <div class="p-4 rounded-xl text-center" :style="{ background: permTotal > 100 ? 'var(--color-warn-bg)' : 'var(--color-primary-soft)' }">
+            <p class="text-xs mb-1" :style="{ color: permTotal > 100 ? 'var(--color-warn)' : 'var(--color-text-muted)' }">總組合數</p>
+            <p class="text-4xl font-bold font-mono" :style="{ color: permTotal > 100 ? 'var(--color-warn)' : 'var(--color-primary)' }">{{ permTotal.toLocaleString() }}</p>
+            <p class="text-xs mt-1 font-mono">{{ permOptions }}^{{ permModifiers }}</p>
+          </div>
+          <p class="text-xs mt-3" :style="{ color: 'var(--color-text-muted)' }">
+            {{ permTotal <= 12 ? '🟢 合理範圍，可預先 build 所有組合' :
+               permTotal <= 100 ? '🟡 開始爆炸，考慮只 build 真正用到的' :
+               '🔴 完全失控，必須改 runtime CSS cascade 解 — 不要 build-time 全展開' }}
+          </p>
+        </div>
+      </article>
+    </main>
+
+    <footer class="surface border-x-0 border-b-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-3">
+        <button @click="prev" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium border"
+                :style="{ borderColor: 'var(--color-border)' }">{{ atFirst ? '← 上一章' : '← 上一頁' }}</button>
+        <div class="flex-1 flex items-center justify-center gap-2 text-sm">
+          <span :style="{ color: 'var(--color-text-muted)' }">跳到</span>
+          <input v-model.number="pageInput" @keyup.enter="jumpTo" type="number" :min="1" :max="slides.length"
+                 class="w-14 px-2 py-1 rounded border text-center"
+                 :style="{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }">
+          <span :style="{ color: 'var(--color-text-muted)' }">/ {{ slides.length }}</span>
+        </div>
+        <button @click="next" class="nav-btn px-4 py-2 rounded-lg text-sm font-bold"
+                :style="{ background: 'var(--color-primary)', color: 'white' }">
+          {{ atLast ? '進入第 4 章 →' : '下一頁 →' }}
+        </button>
+      </div>
+      <div class="text-center pb-3 text-xs" :style="{ color: 'var(--color-text-muted)' }">
+        鍵盤 <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">←</kbd> / <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">→</kbd> 翻頁 · 進度自動存
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { createApp, ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue';
+    const SPEC_BASE = 'https://www.designtokens.org/tr/2025.10/';
+    const CHAPTER_ID = '03';
+    const NEXT_CHAPTER = '04-nuxt-integration.html';
+    const PREV_CHAPTER = '02-color.html#last';
+
+    createApp({
+      setup() {
+        const theme = ref('light');
+        const currentIndex = ref(0);
+        const pageInput = ref(1);
+        const resolverInput = reactive({ theme: 'light', brand: 'acme' });
+        const permModifiers = ref(3);
+        const permOptions = ref(3);
+
+        const slides = [
+          { id: 'cover',
+            spec: 'SPEC § Resolver 章節導語',
+            specUrl: SPEC_BASE + 'resolver/',
+            title: 'Resolver 模組 — 一份 Token 跑出所有組合',
+            body: `<p class="text-lg mb-4" style="color: var(--color-text-muted)">這一章解 SPEC 三模組中「**工具支援度最差但概念最值得學**」的 Resolver。</p>
+              <ul class="space-y-2 mb-6">
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>什麼是 sets / modifiers，怎麼避免「12 份重複 token」</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>resolutionOrder 與 CSS cascade 的關係</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>permutation 爆炸是什麼、怎麼控制</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>Nuxt 端用 @nuxtjs/color-mode 落地的方法</li>
+              </ul>
+              <div class="warn-box">
+                <strong>⚠️ 重要警示</strong>：截至 2026 Q2，<strong>Style Dictionary v5 還沒原生支援 Resolver 模組</strong>。
+                本章學的是「<strong>觀念與規格</strong>」，實務 build 仍要用 SD 的多 platform 變通或 Terrazzo。下一頁細談。
+              </div>` },
+
+          { id: 'tool-warning',
+            spec: 'Resolver 模組工具支援度（2026 Q2）',
+            specUrl: SPEC_BASE + 'resolver/',
+            title: '開始前先看：工具支援度現實',
+            body: `<p class="mb-3">Resolver 是 SPEC 三模組中支援度最差的：</p>
+              <div class="surface rounded-xl overflow-hidden mb-4">
+                <table class="w-full text-sm">
+                  <thead><tr style="background: var(--color-code-bg)">
+                    <th class="text-left p-3">工具</th><th class="text-left p-3">Resolver 支援</th>
+                  </tr></thead>
+                  <tbody>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Style Dictionary v5</td>
+                      <td class="p-3 text-xs">❌ 完全沒有原生支援</td>
+                    </tr>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Terrazzo</td>
+                      <td class="p-3 text-xs">⚠️ 開發中、部分支援</td>
+                    </tr>
+                    <tr class="border-t" style="border-color: var(--color-border)">
+                      <td class="p-3 font-medium">Tokens Studio for Figma</td>
+                      <td class="p-3 text-xs">⚠️ 有自己的 themes 機制，與 SPEC 不完全對齊</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="mb-3 text-sm">這代表：本章的 <code>resolver.json</code> 設定<strong>不能直接餵給上述任何工具</strong>。實務上會：</p>
+              <ol class="space-y-2 text-sm" style="color: var(--color-text-muted)">
+                <li>1️⃣ <strong>理解觀念</strong>（最大價值） — 知道 SPEC 在想什麼、怎麼結構化 token</li>
+                <li>2️⃣ <strong>變通方案</strong> — 用 SD v5 的多 platform 或自寫 build script 模擬</li>
+                <li>3️⃣ <strong>執行時 cascade</strong> — 純 Web 直接用 CSS <code>[data-theme]</code> selector 替代</li>
+              </ol>` },
+
+          { id: 'problem',
+            spec: 'SPEC § Resolver §1 Introduction',
+            specUrl: SPEC_BASE + 'resolver/#introduction',
+            title: '問題場景：12 份重複 Token 的噩夢',
+            body: `<p class="mb-3">假設你的產品要支援：</p>
+              <div class="grid grid-cols-3 gap-3 mb-4">
+                <div class="surface rounded-lg p-3 text-center">
+                  <p class="text-2xl font-bold" style="color: var(--color-primary)">2</p>
+                  <p class="text-xs">主題<br>light / dark</p>
+                </div>
+                <div class="surface rounded-lg p-3 text-center">
+                  <p class="text-2xl font-bold" style="color: var(--color-primary)">3</p>
+                  <p class="text-xs">品牌<br>A / B / C</p>
+                </div>
+                <div class="surface rounded-lg p-3 text-center">
+                  <p class="text-2xl font-bold" style="color: var(--color-primary)">2</p>
+                  <p class="text-xs">字體尺寸<br>normal / large</p>
+                </div>
+              </div>
+              <div class="p-4 rounded-xl mb-4" style="background: var(--color-warn-bg); color: var(--color-warn);">
+                天真做法：寫 <strong>2 × 3 × 2 = 12 份 tokens.json</strong>，每份只差幾個顏色。<br>
+                改一次品牌色要改 4 個檔案，永遠會漏。
+              </div>
+              <p>Resolver 解決的就是這件事：<strong>「只寫一份基底 + 幾份覆蓋規則」</strong>。</p>` },
+
+          { id: 'sets-modifiers',
+            spec: 'SPEC § Resolver §4 Syntax · sets/modifiers',
+            specUrl: SPEC_BASE + 'resolver/#syntax',
+            title: 'sets + modifiers 兩個核心觀念',
+            body: `<div class="grid md:grid-cols-2 gap-3 mb-4">
+                <div class="surface rounded-xl p-4">
+                  <p class="font-bold mb-2">sets 基底</p>
+                  <p class="text-sm" style="color: var(--color-text-muted)">基底 token 檔案們，<strong>每次解析都會被讀</strong>。例如：所有顏色、所有字級、所有 spacing。</p>
+                </div>
+                <div class="surface rounded-xl p-4">
+                  <p class="font-bold mb-2">modifiers 條件覆蓋</p>
+                  <p class="text-sm" style="color: var(--color-text-muted)">每個 modifier 是一個「<strong>選擇器</strong>」，下面有多個選項。例：<code>theme</code> modifier 有 light / dark 兩個選項。</p>
+                </div>
+              </div>
+              <p class="mb-3">檔案結構：</p>
+<pre><code>tokens/
+├── base.tokens.json          ← set 基底（必讀）
+├── theme/
+│   ├── light.tokens.json     ← modifier 選項
+│   └── dark.tokens.json      ← modifier 選項
+└── resolver.json             ← Resolver 設定檔</code></pre>` },
+
+          { id: 'resolver-config',
+            spec: 'SPEC § Resolver §4.1 Root level properties',
+            specUrl: SPEC_BASE + 'resolver/#root-level-properties',
+            title: 'resolver.json 怎麼寫',
+            body: `<pre><code>{
+  "name": "my-tokens",
+  "sets": [
+    { "name": "base", "values": "./base.tokens.json" }
+  ],
+  "modifiers": [
+    {
+      "name": "theme",
+      "values": [
+        { "name": "light", "values": "./theme/light.tokens.json" },
+        { "name": "dark",  "values": "./theme/dark.tokens.json" }
+      ]
+    }
+  ],
+  "resolutionOrder": ["base", "theme"]
+}</code></pre>
+              <ul class="mt-4 space-y-1 text-sm" style="color: var(--color-text-muted)">
+                <li>· <code>sets</code> 永遠會被讀</li>
+                <li>· <code>modifiers.theme</code> 是一個選擇器，下面兩個選項二擇一</li>
+                <li>· <code>resolutionOrder</code> 規定先讀 base、再讓 theme 覆蓋</li>
+              </ul>` },
+
+          { id: 'resolver-demo',
+            spec: 'SPEC § Resolver §6 Resolution Logic',
+            specUrl: SPEC_BASE + 'resolver/#resolution-logic',
+            title: 'Resolver 解析過程互動',
+            body: `<p class="mb-3">給 resolver 一個 input（如 <code>{theme: "dark", brand: "acme"}</code>），它會依 resolutionOrder 從 sets 與選中的 modifier values 合併出最終 token：</p>` },
+
+          { id: 'cascade',
+            spec: 'SPEC § Resolver §6.4 Resolution',
+            specUrl: SPEC_BASE + 'resolver/#resolution',
+            title: 'Last Occurrence Wins = CSS cascade',
+            body: `<p class="mb-3">SPEC §6.4 規定：當 base 跟 theme/dark 都定義了 <code>color.bg</code>，<strong>後讀的贏</strong>。</p>
+              <p class="mb-3">這完全等於 CSS cascade 的「後面 selector 蓋掉前面」：</p>
+<pre><code>:root {
+  --color-bg: #ffffff;  /* base 設的 */
+}
+[data-theme="dark"] {
+  --color-bg: #0a0a0a;  /* 後讀，蓋掉 */
+}</code></pre>
+              <p class="mt-3 text-sm" style="color: var(--color-text-muted)">💡 這就是為什麼 Resolver 模組概念對前端「自然」 — 你已經用 CSS cascade 用了 20 年。</p>` },
+
+          { id: 'permutation',
+            spec: 'SPEC § Resolver §2.2 Permutation',
+            specUrl: SPEC_BASE + 'resolver/#permutation',
+            title: 'Permutation 數學：組合會爆炸',
+            body: `<p class="mb-3">SPEC §2.2 定義 <strong>Permutation</strong>：所有 modifier 的笛卡爾積。N 個 modifier，每個 K 選項 → <strong>K^N 個組合</strong>。</p>
+              <div class="warn-box mb-4">
+                <strong>陷阱</strong>：modifier 越多，組合爆炸越快。下面玩玩看：
+              </div>` },
+
+          { id: 'control',
+            spec: 'SPEC § Resolver §2.1 Orthogonality',
+            specUrl: SPEC_BASE + 'resolver/#orthogonality',
+            title: '怎麼避免 permutation 爆炸？',
+            body: `<ol class="space-y-3 text-sm mb-4">
+                <li class="surface rounded-lg p-3">1️⃣ <strong>問自己每個 modifier 是否真的「正交」</strong>（SPEC §2.1）— 「品牌 A 的 dark」跟「品牌 B 的 dark」差異很小時，可能應該合併</li>
+                <li class="surface rounded-lg p-3">2️⃣ <strong>只 build 真用到的組合</strong>，不要每個 permutation 都產 CSS</li>
+                <li class="surface rounded-lg p-3">3️⃣ <strong>改用 runtime CSS cascade</strong>：build 一份 base + N 個 modifier override CSS，靠 <code>[data-theme]</code> selector 切換</li>
+              </ol>
+              <p class="text-sm" style="color: var(--color-text-muted)">純 Web 場景，方案 3 最務實。下一頁看 Nuxt 怎麼接。</p>` },
+
+          { id: 'nuxt-glue',
+            spec: 'Nuxt 落地 · @nuxtjs/color-mode 與 CSS cascade',
+            specUrl: 'https://color-mode.nuxtjs.org/',
+            title: 'Nuxt 怎麼接：CSS Cascade 是真 Resolver',
+            body: `<p class="mb-3">純 Web 場景，「Resolver」其實就是 CSS variable 的 cascade。Nuxt 端用 <code>@nuxtjs/color-mode</code>：</p>
+<pre><code>// nuxt.config.ts
+export default defineNuxtConfig({
+  modules: ['@nuxtjs/color-mode'],
+  colorMode: {
+    dataValue: 'theme'   // 套用 [data-theme="..."]
+  }
+});</code></pre>
+              <p class="mt-3 mb-3">然後 build 出三份 CSS，瀏覽器自動 cascade：</p>
+<pre><code>/* tokens-base.css */
+:root { --color-brand: #0066ff; }
+
+/* tokens-light.css */
+[data-theme="light"] { --color-bg: #fff; --color-text: #171717; }
+
+/* tokens-dark.css */
+[data-theme="dark"]  { --color-bg: #0a0a0a; --color-text: #fff; }</code></pre>
+              <p class="mt-3 text-sm" style="color: var(--color-text-muted)">第 4 章會帶你跑完整流程。</p>` },
+
+          { id: 'next',
+            spec: '進入 Nuxt 實戰整合',
+            specUrl: SPEC_BASE,
+            title: '本章 ✅ 完成！下一站：Nuxt 實戰',
+            body: `<p class="mb-4 text-lg">本章你學會了：</p>
+              <ul class="space-y-2 text-sm mb-6">
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 12 份重複 token 的問題場景</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> sets + modifiers + resolutionOrder 三件套</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Last Occurrence Wins = CSS cascade</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Permutation 爆炸與三種控制策略</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Nuxt 用 CSS cascade + color-mode 實現 Resolver 效果</li>
+              </ul>
+              <div class="surface rounded-xl p-5" style="background: var(--color-primary-soft);">
+                <p class="font-bold mb-2">下一章：Nuxt 實戰整合 (12 頁)</p>
+                <p class="text-sm" style="color: var(--color-text-muted)">從 0 建一個 Nuxt 3 專案，接上 Style Dictionary v5、Tailwind v4、@nuxtjs/color-mode，跑完整管線並寫出第一個 light/dark 切換的元件。</p>
+              </div>` }
+        ];
+
+        // Resolver demo
+        const tokenSources = {
+          base: {
+            'color.brand': '#0066ff', 'color.bg': '#ffffff', 'color.text': '#171717'
+          },
+          'theme:light': { 'color.bg': '#ffffff', 'color.text': '#171717' },
+          'theme:dark':  { 'color.bg': '#0a0a0a', 'color.text': '#fafafa' },
+          'brand:acme':     { 'color.brand': '#0066ff' },
+          'brand:subbrand': { 'color.brand': '#ff6b00' }
+        };
+        const resolutionOrder = ['base', 'theme', 'brand'];
+
+        const resolvedTokens = computed(() => {
+          const result = {};
+          for (const layer of resolutionOrder) {
+            const key = layer === 'base' ? 'base' : `${layer}:${resolverInput[layer]}`;
+            const src = tokenSources[key];
+            if (!src) continue;
+            for (const p in src) {
+              result[p] = { value: src[p], source: layer, isColor: src[p].startsWith('#') };
+            }
+          }
+          return result;
+        });
+
+        const permTotal = computed(() => Math.pow(permOptions.value, permModifiers.value));
+
+        const currentSlide = computed(() => slides[currentIndex.value]);
+        const atFirst = computed(() => currentIndex.value === 0);
+        const atLast = computed(() => currentIndex.value === slides.length - 1);
+
+        function next() { if (atLast.value) window.location.href = NEXT_CHAPTER; else { currentIndex.value++; pageInput.value = currentIndex.value + 1; } }
+        function prev() { if (atFirst.value) window.location.href = PREV_CHAPTER; else { currentIndex.value--; pageInput.value = currentIndex.value + 1; } }
+        function jumpTo() { const n = Math.max(1, Math.min(slides.length, pageInput.value)); currentIndex.value = n - 1; pageInput.value = n; }
+        function onKey(e) { if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return; if (e.key === 'ArrowLeft') prev(); if (e.key === 'ArrowRight') next(); }
+        watch(currentIndex, (v) => { localStorage.setItem('dt-tutorial-' + CHAPTER_ID, v); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        function toggleTheme() { theme.value = theme.value === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', theme.value); localStorage.setItem('dt-tutorial-theme', theme.value); }
+
+        onMounted(() => {
+          const savedTheme = localStorage.getItem('dt-tutorial-theme');
+          if (savedTheme) { theme.value = savedTheme; document.documentElement.setAttribute('data-theme', savedTheme); }
+          if (window.location.hash === '#last') {
+            currentIndex.value = slides.length - 1; pageInput.value = slides.length;
+          } else {
+            const saved = localStorage.getItem('dt-tutorial-' + CHAPTER_ID);
+            if (saved !== null) { const n = parseInt(saved, 10); if (!isNaN(n) && n >= 0 && n < slides.length) { currentIndex.value = n; pageInput.value = n + 1; } }
+          }
+          window.addEventListener('keydown', onKey);
+        });
+        onUnmounted(() => window.removeEventListener('keydown', onKey));
+
+        return {
+          theme, currentIndex, currentSlide, slides, pageInput, atFirst, atLast,
+          resolverInput, resolvedTokens,
+          permModifiers, permOptions, permTotal,
+          next, prev, jumpTo, toggleTheme
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

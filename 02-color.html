@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CH 02 · Color 模組 · Design Tokens 教學</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    { "imports": { "vue": "https://unpkg.com/vue@3.4.27/dist/vue.esm-browser.prod.js" } }
+  </script>
+  <style>
+    :root {
+      --color-bg: oklch(0.98 0 0);
+      --color-surface: oklch(1 0 0);
+      --color-text: oklch(0.2 0 0);
+      --color-text-muted: oklch(0.5 0 0);
+      --color-border: oklch(0.9 0 0);
+      --color-primary: oklch(0.55 0.22 264);
+      --color-primary-soft: oklch(0.93 0.06 264);
+      --color-code-bg: oklch(0.96 0 0);
+      --color-spec: oklch(0.55 0.22 264);
+    }
+    [data-theme="dark"] {
+      --color-bg: oklch(0.15 0 0);
+      --color-surface: oklch(0.2 0 0);
+      --color-text: oklch(0.95 0 0);
+      --color-text-muted: oklch(0.65 0 0);
+      --color-border: oklch(0.3 0 0);
+      --color-code-bg: oklch(0.12 0 0);
+      --color-primary-soft: oklch(0.25 0.1 264);
+    }
+    body { background: var(--color-bg); color: var(--color-text); font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .surface { background: var(--color-surface); border: 1px solid var(--color-border); }
+    code { background: var(--color-code-bg); padding: 1px 6px; border-radius: 4px; font-size: 0.9em; font-family: ui-monospace, monospace; }
+    pre { background: var(--color-code-bg); padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.55; }
+    pre code { padding: 0; background: transparent; }
+    .spec-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--color-primary-soft); color: var(--color-spec); padding: 4px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .slide-enter { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .progress-bar { height: 3px; background: var(--color-border); overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--color-primary), oklch(0.65 0.2 30)); transition: width 0.3s ease; }
+    .nav-btn { transition: all 0.15s; }
+    .nav-btn:not(:disabled):hover { transform: translateY(-1px); }
+    .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .micro-card { cursor: pointer; transition: all 0.15s; border: 2px solid transparent; }
+    .micro-card.active { border-color: var(--color-primary); background: var(--color-primary-soft); }
+    .micro-card:not(.active):hover { border-color: var(--color-border); }
+    .swatch { width: 100%; height: 96px; border-radius: 12px; border: 1px solid var(--color-border); }
+    input[type=range] { accent-color: var(--color-primary); width: 100%; }
+  </style>
+</head>
+<body>
+  <div id="app" class="flex-1 flex flex-col">
+    <header class="surface border-x-0 border-t-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-4 text-sm">
+        <a href="index.html" class="hover:underline" :style="{ color: 'var(--color-text-muted)' }">← 封面</a>
+        <span class="font-bold">第 2 章 · Color</span>
+        <div class="flex-1 progress-bar rounded-full">
+          <div class="progress-fill" :style="{ width: ((currentIndex + 1) / slides.length * 100) + '%' }"></div>
+        </div>
+        <span class="font-mono text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ currentIndex + 1 }} / {{ slides.length }}</span>
+        <button @click="toggleTheme" class="px-2 py-1 rounded border" :style="{ borderColor: 'var(--color-border)' }">{{ theme === 'dark' ? '☀' : '🌙' }}</button>
+      </div>
+    </header>
+
+    <main class="flex-1 flex items-start justify-center p-6 md:p-10">
+      <article :key="currentIndex" class="slide-enter w-full max-w-4xl">
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          <span class="spec-badge"><span>📖</span><span>{{ currentSlide.spec }}</span></span>
+          <a v-if="currentSlide.specUrl" :href="currentSlide.specUrl" target="_blank"
+             class="text-xs hover:underline" :style="{ color: 'var(--color-text-muted)' }">查看原文 ↗</a>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold mb-6 leading-tight">{{ currentSlide.title }}</h1>
+        <div class="prose-content" v-html="currentSlide.body"></div>
+
+        <!-- DEMO: colorSpace components 切換 (slide 'components') -->
+        <div v-if="currentSlide.id === 'components'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 切換 colorSpace 看 components 各軸的意義</p>
+          <div class="flex gap-2 mb-3 flex-wrap">
+            <button v-for="cs in compSpaces" :key="cs.id"
+                    @click="selectedCs = cs.id"
+                    class="micro-card px-3 py-1.5 rounded text-xs font-mono surface"
+                    :class="{ active: selectedCs === cs.id }">{{ cs.id }}</button>
+          </div>
+          <div class="grid md:grid-cols-3 gap-3 text-sm">
+            <div class="surface rounded-lg p-3">
+              <p class="text-xs" :style="{ color: 'var(--color-text-muted)' }">第 1 個</p>
+              <p class="font-bold">{{ currentCs.c1 }}</p>
+              <p class="text-xs mt-1">{{ currentCs.c1Desc }}</p>
+            </div>
+            <div class="surface rounded-lg p-3">
+              <p class="text-xs" :style="{ color: 'var(--color-text-muted)' }">第 2 個</p>
+              <p class="font-bold">{{ currentCs.c2 }}</p>
+              <p class="text-xs mt-1">{{ currentCs.c2Desc }}</p>
+            </div>
+            <div class="surface rounded-lg p-3">
+              <p class="text-xs" :style="{ color: 'var(--color-text-muted)' }">第 3 個</p>
+              <p class="font-bold">{{ currentCs.c3 }}</p>
+              <p class="text-xs mt-1">{{ currentCs.c3Desc }}</p>
+            </div>
+          </div>
+          <pre class="mt-3"><code>{{ currentCs.example }}</code></pre>
+        </div>
+
+        <!-- DEMO: OKLCH picker (slide 'oklch') -->
+        <div v-if="currentSlide.id === 'oklch'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 拉滑桿改 OKLCH 三軸，看色階即時變化</p>
+          <div class="swatch mb-3" :style="{ background: oklchCss }"></div>
+          <div class="space-y-2 text-sm">
+            <div>
+              <label class="font-mono text-xs">L (亮度 0–1)：{{ oklch.l.toFixed(2) }}</label>
+              <input type="range" min="0" max="1" step="0.01" v-model.number="oklch.l">
+            </div>
+            <div>
+              <label class="font-mono text-xs">C (飽和度 0–0.4)：{{ oklch.c.toFixed(2) }}</label>
+              <input type="range" min="0" max="0.4" step="0.01" v-model.number="oklch.c">
+            </div>
+            <div>
+              <label class="font-mono text-xs">H (色相 0–360)：{{ oklch.h }}°</label>
+              <input type="range" min="0" max="360" step="1" v-model.number="oklch.h">
+            </div>
+          </div>
+          <div class="mt-3 grid grid-cols-2 gap-2 text-xs font-mono">
+            <div class="p-2 rounded" :style="{ background: 'var(--color-code-bg)' }"><span :style="{ color: 'var(--color-text-muted)' }">CSS:</span> {{ oklchCss }}</div>
+            <div class="p-2 rounded" :style="{ background: 'var(--color-code-bg)' }"><span :style="{ color: 'var(--color-text-muted)' }">Hex:</span> {{ oklchHex }}</div>
+          </div>
+          <p class="text-xs mt-3" :style="{ color: 'var(--color-text-muted)' }">⚠️ OKLCH ↔ Hex 並非 1:1 對應，瀏覽器會 gamut map。Hex 顯示的是瀏覽器實際算出的 sRGB 結果。</p>
+        </div>
+
+        <!-- DEMO: HSL vs OKLCH 感知對比 (slide 'perception') -->
+        <div v-if="currentSlide.id === 'perception'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 對比 6 個固定亮度的色相 — OKLCH「看起來一樣亮」，HSL 沒辦法</p>
+          <div class="space-y-3">
+            <div>
+              <p class="text-xs font-bold mb-1">HSL (L=50% 固定)</p>
+              <div class="flex gap-1">
+                <div v-for="h in [0, 60, 120, 180, 240, 300]" :key="'hsl'+h" class="flex-1 h-12 rounded" :style="{ background: 'hsl(' + h + ' 100% 50%)' }"></div>
+              </div>
+              <p class="text-xs mt-1" :style="{ color: 'var(--color-text-muted)' }">黃綠明顯比藍紫亮 — 感知不均勻</p>
+            </div>
+            <div>
+              <p class="text-xs font-bold mb-1">OKLCH (L=0.55 固定)</p>
+              <div class="flex gap-1">
+                <div v-for="h in [0, 60, 120, 180, 240, 300]" :key="'okl'+h" class="flex-1 h-12 rounded" :style="{ background: 'oklch(0.55 0.18 ' + h + ')' }"></div>
+              </div>
+              <p class="text-xs mt-1" :style="{ color: 'var(--color-text-muted)' }">每塊「看起來一樣亮」— 感知均勻</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- DEMO: 色階生成 (slide 'scale') -->
+        <div v-if="currentSlide.id === 'scale'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 改色相 H，產出 50/300/500/700/900 五階 — 全部 OKLCH，色相一致</p>
+          <div class="mb-3">
+            <label class="text-xs font-mono">色相 H = {{ scaleH }}°</label>
+            <input type="range" min="0" max="360" v-model.number="scaleH">
+          </div>
+          <div class="flex gap-1 h-20">
+            <div v-for="step in scale" :key="step.label" class="flex-1 rounded flex items-end justify-center pb-1 text-xs font-mono"
+                 :style="{ background: step.css, color: step.l > 0.5 ? '#000' : '#fff' }">{{ step.label }}</div>
+          </div>
+        </div>
+
+        <!-- DEMO: 色階分類 (slide 'naming') -->
+        <div v-if="currentSlide.id === 'naming'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 點任一層看實例</p>
+          <div class="grid md:grid-cols-3 gap-3">
+            <div v-for="l in namingLayers" :key="l.id"
+                 @click="selectedLayer = l.id"
+                 class="micro-card surface rounded-xl p-4"
+                 :class="{ active: selectedLayer === l.id }">
+              <p class="font-bold mb-1">{{ l.name }}</p>
+              <p class="text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ l.summary }}</p>
+            </div>
+          </div>
+          <pre class="mt-3"><code>{{ namingLayers.find(l => l.id === selectedLayer)?.example }}</code></pre>
+        </div>
+      </article>
+    </main>
+
+    <footer class="surface border-x-0 border-b-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-3">
+        <button @click="prev" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium border"
+                :style="{ borderColor: 'var(--color-border)' }">{{ atFirst ? '← 上一章' : '← 上一頁' }}</button>
+        <div class="flex-1 flex items-center justify-center gap-2 text-sm">
+          <span :style="{ color: 'var(--color-text-muted)' }">跳到</span>
+          <input v-model.number="pageInput" @keyup.enter="jumpTo" type="number" :min="1" :max="slides.length"
+                 class="w-14 px-2 py-1 rounded border text-center"
+                 :style="{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }">
+          <span :style="{ color: 'var(--color-text-muted)' }">/ {{ slides.length }}</span>
+        </div>
+        <button @click="next" class="nav-btn px-4 py-2 rounded-lg text-sm font-bold"
+                :style="{ background: 'var(--color-primary)', color: 'white' }">
+          {{ atLast ? '進入第 3 章 →' : '下一頁 →' }}
+        </button>
+      </div>
+      <div class="text-center pb-3 text-xs" :style="{ color: 'var(--color-text-muted)' }">
+        鍵盤 <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">←</kbd> / <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">→</kbd> 翻頁 · 進度自動存
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { createApp, ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue';
+    const SPEC_BASE = 'https://www.designtokens.org/tr/2025.10/';
+    const CHAPTER_ID = '02';
+    const NEXT_CHAPTER = '03-resolver.html';
+    const PREV_CHAPTER = '01-format.html#last';
+
+    createApp({
+      setup() {
+        const theme = ref('light');
+        const currentIndex = ref(0);
+        const pageInput = ref(1);
+        const selectedCs = ref('srgb');
+        const oklch = reactive({ l: 0.55, c: 0.22, h: 264 });
+        const scaleH = ref(264);
+        const selectedLayer = ref('base');
+
+        const slides = [
+          { id: 'cover',
+            spec: 'SPEC § Color 章節導語',
+            specUrl: SPEC_BASE + 'color/',
+            title: 'Color 模組 — 顏色不只是 #RRGGBB',
+            body: `<p class="text-lg mb-4" style="color: var(--color-text-muted)">這一章解 SPEC 為什麼搞 14 種色彩空間、哪幾種你「現在就會用到」。</p>
+              <ul class="space-y-2 mb-6">
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>新的 Color object 結構（colorSpace + components + alpha）</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>OKLCH 為什麼是 2026 甜蜜點</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>HSL vs OKLCH 感知一致性對比</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>Tailwind v4 + Nuxt UI v3 的 OKLCH-first 策略</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>Base / Alias / Component 三層命名</li>
+              </ul>
+              <div class="surface rounded-xl p-4 text-sm" style="background: var(--color-primary-soft); border-color: transparent;">本章共 10 頁，後半會看 gamut mapping 與工具落差。</div>` },
+
+          { id: 'why',
+            spec: 'SPEC § Color §1 Introduction',
+            specUrl: SPEC_BASE + 'color/#introduction',
+            title: '為什麼 #0066ff 不夠用？',
+            body: `<p class="mb-4">打開你的 iPhone 14 Pro，把同一張圖在 Safari 跟 LINE 開來看 — 紅色看起來不一樣鮮。原因：</p>
+              <ul class="space-y-2 mb-4">
+                <li class="surface rounded-lg p-3 text-sm">📺 <strong>sRGB</strong>（網頁標準色域）能表達的紅色範圍，比 iPhone Pro 螢幕能顯示的範圍 <strong>小</strong></li>
+                <li class="surface rounded-lg p-3 text-sm">🎨 你寫 <code>#ff0000</code>，螢幕能顯示更鮮的紅，但你「叫不出來」</li>
+              </ul>
+              <div class="p-4 rounded-xl" style="background: var(--color-primary-soft);">
+                <strong>設計圈這幾年在做的事：讓設計師能寫出更廣色域的顏色，並讓前端能正確輸出到所有螢幕。</strong>
+                SPEC Color 模組是這個工作的標準化成果。
+              </div>` },
+
+          { id: 'color-object',
+            spec: 'SPEC § Color §4.1 Format',
+            specUrl: SPEC_BASE + 'color/#format',
+            title: '新的 Color Token 長相',
+            body: `<p class="mb-3">第 1 章用的「字串 hex」寫法仍合法：</p>
+<pre><code>{ "color": { "brand": { "$value": "#0066ff", "$type": "color" } } }</code></pre>
+              <p class="mt-3 mb-3">SPEC 2025.10 引入更精確的 <strong>color object</strong>：</p>
+<pre><code>{
+  "color": {
+    "brand": {
+      "$type": "color",
+      "$value": {
+        "colorSpace": "srgb",
+        "components": [0.0, 0.4, 1.0],
+        "alpha": 1,
+        "hex": "#0066ff"
+      }
+    }
+  }
+}</code></pre>
+              <ul class="space-y-1 text-sm mt-4" style="color: var(--color-text-muted)">
+                <li>· <code>colorSpace</code>：色彩空間名稱（後面看 14 種）</li>
+                <li>· <code>components</code>：座標值，<strong>0–1 範圍</strong></li>
+                <li>· <code>alpha</code>：透明度 0–1</li>
+                <li>· <code>hex</code>：sRGB fallback</li>
+              </ul>` },
+
+          { id: 'components',
+            spec: 'SPEC § Color §4.1 Components',
+            specUrl: SPEC_BASE + 'color/#format',
+            title: 'components 怎麼讀？',
+            body: `<p class="mb-3"><strong>關鍵：components 永遠是 0–1 範圍，座標意義依 colorSpace 而定。</strong></p>` },
+
+          { id: '5-spaces',
+            spec: 'SPEC § Color §4.2 Supported Color Spaces',
+            specUrl: SPEC_BASE + 'color/#supported-color-spaces',
+            title: '你「現在就會用到」的 5 個色彩空間',
+            body: `<div class="overflow-hidden surface rounded-xl">
+              <table class="w-full text-sm">
+                <thead><tr style="background: var(--color-code-bg)">
+                  <th class="text-left p-3">色彩空間</th><th class="text-left p-3">何時用</th><th class="text-left p-3">CSS 寫法</th>
+                </tr></thead>
+                <tbody>
+                  <tr class="border-t" style="border-color: var(--color-border)"><td class="p-3 font-mono">sRGB</td><td class="p-3 text-xs">預設、相容性最好</td><td class="p-3 text-xs font-mono">#0066ff</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)"><td class="p-3 font-mono">HSL</td><td class="p-3 text-xs">直覺色相/飽和/亮度</td><td class="p-3 text-xs font-mono">hsl(218 100% 50%)</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)"><td class="p-3 font-mono">OKLCH ⭐</td><td class="p-3 text-xs">2026 新案首選</td><td class="p-3 text-xs font-mono">oklch(0.55 0.22 264)</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)"><td class="p-3 font-mono">Display P3</td><td class="p-3 text-xs">廣色域顯示器</td><td class="p-3 text-xs font-mono">color(display-p3 0 0.4 1)</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)"><td class="p-3 font-mono">OKLAB</td><td class="p-3 text-xs">漸層插值</td><td class="p-3 text-xs font-mono">oklab(0.55 -0.1 -0.2)</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="text-xs mt-3" style="color: var(--color-text-muted)">其他 9 種（A98 RGB / ProPhoto / Rec 2020 / XYZ-D50/D65 等）多半是專業攝影、影視、列印場景，前端較少直接用。</p>` },
+
+          { id: 'oklch',
+            spec: 'SPEC § Color §4.2.8 oklch',
+            specUrl: SPEC_BASE + 'color/#oklch',
+            title: 'OKLCH 為什麼是甜蜜點？',
+            body: `<p class="mb-3">OKLCH = <strong>O</strong>K <strong>L</strong>ightness + <strong>C</strong>hroma + <strong>H</strong>ue。三大優勢：</p>
+              <ol class="space-y-2 mb-4 text-sm">
+                <li>1️⃣ <strong>感知均勻</strong> — L=0.5 的紅跟 L=0.5 的藍「看起來一樣亮」，HSL 做不到</li>
+                <li>2️⃣ <strong>修改直覺</strong> — 要 hover 色「亮 10%」？把 L 加 0.1 就好</li>
+                <li>3️⃣ <strong>瀏覽器支援好</strong> — Safari / Chrome / Firefox 全支援（2023+）</li>
+              </ol>` },
+
+          { id: 'perception',
+            spec: 'SPEC § Color §6 Interpolation 動機',
+            specUrl: SPEC_BASE + 'color/#interpolation',
+            title: 'HSL vs OKLCH 感知一致性對比',
+            body: `<p class="mb-3">「亮度 50%」在 HSL 跟 OKLCH 不一樣 — HSL 的黃色比藍色亮，OKLCH 修正這件事：</p>` },
+
+          { id: 'scale',
+            spec: 'SPEC § Color §7 Naming · 色階',
+            specUrl: SPEC_BASE + 'color/#token-naming',
+            title: 'OKLCH 產乾淨色階',
+            body: `<p class="mb-3">色相 H 固定，只調 L 與 C，產出 50/300/500/700/900 五階 — 這在 sRGB 是做不到的「乾淨色階」。Tailwind v4 用這策略產整套 palette。</p>` },
+
+          { id: 'naming',
+            spec: 'SPEC § Color §7.1 Categorization',
+            specUrl: SPEC_BASE + 'color/#categorization',
+            title: 'Base / Alias / Component 三層',
+            body: `<p class="mb-3">SPEC 定義三種命名角色 — 同時是設計系統圈通行的命名哲學：</p>` },
+
+          { id: 'gamut',
+            spec: 'SPEC § Color §5 Gamut Mapping',
+            specUrl: SPEC_BASE + 'color/#gamut-mapping',
+            title: 'Gamut Mapping：顏色塞不進去怎麼辦',
+            body: `<p class="mb-3">當你寫了一個 Display P3 顏色，使用者裝置只能顯示 sRGB，瀏覽器會做 <strong>gamut mapping</strong> — 把超出範圍的色「找一個最接近的」塞進去。</p>
+              <p class="mb-3">CSS <code>@supports</code> 是實務退場機制：</p>
+<pre><code>.btn {
+  background: oklch(0.55 0.22 264);   /* 預設 */
+}
+
+@supports (color: display-p3 0 0 0) {
+  .btn {
+    background: color(display-p3 0 0.4 1);  /* 廣色域裝置額外鮮豔 */
+  }
+}</code></pre>
+              <p class="text-xs mt-3" style="color: var(--color-text-muted)">⚠️ Style Dictionary v5 處理 color object 仍不完整。實務上：直接寫 CSS function 字串 <code>"oklch(...)"</code> 是最快變通。</p>` },
+
+          { id: 'next',
+            spec: '進入 Resolver 模組',
+            specUrl: SPEC_BASE + 'resolver/',
+            title: '本章 ✅ 完成！下一站：Resolver',
+            body: `<p class="mb-4 text-lg">本章你學會了：</p>
+              <ul class="space-y-2 text-sm mb-6">
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 為什麼 hex 不夠用、widget 色域是什麼</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 新的 color object 結構（colorSpace + components）</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> OKLCH 三軸意義、為何是甜蜜點</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Base / Alias / Component 三層命名</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Gamut Mapping 與 @supports 退場</li>
+              </ul>
+              <div class="surface rounded-xl p-5" style="background: var(--color-primary-soft);">
+                <p class="font-bold mb-2">下一章：Resolver 模組 (10 頁)</p>
+                <p class="text-sm" style="color: var(--color-text-muted)">「2 主題 × 3 品牌 × 2 字級 = 12 份 token」的噩夢怎麼解？sets + modifiers 怎麼把一份 token 推導出所有組合？</p>
+              </div>` }
+        ];
+
+        const compSpaces = [
+          { id: 'srgb', c1: 'R (0–1)', c1Desc: '紅色比例', c2: 'G (0–1)', c2Desc: '綠色比例', c3: 'B (0–1)', c3Desc: '藍色比例',
+            example: `// #0066ff = R=0, G=102, B=255
+// 102 ÷ 255 ≈ 0.4
+{ "colorSpace": "srgb", "components": [0, 0.4, 1] }` },
+          { id: 'hsl', c1: 'H (0–360)', c1Desc: '色相角度', c2: 'S (0–1)', c2Desc: '飽和度', c3: 'L (0–1)', c3Desc: '亮度',
+            example: `{ "colorSpace": "hsl", "components": [218, 1, 0.5] }` },
+          { id: 'oklch', c1: 'L (0–1)', c1Desc: '感知亮度', c2: 'C (≈0–0.4)', c2Desc: '飽和度', c3: 'H (0–360)', c3Desc: '色相角度',
+            example: `{ "colorSpace": "oklch", "components": [0.547, 0.242, 263] }` },
+          { id: 'display-p3', c1: 'R (0–1)', c1Desc: '廣色域紅', c2: 'G (0–1)', c2Desc: '廣色域綠', c3: 'B (0–1)', c3Desc: '廣色域藍',
+            example: `{ "colorSpace": "display-p3", "components": [0, 0.4, 1] }` }
+        ];
+
+        const currentCs = computed(() => compSpaces.find(c => c.id === selectedCs.value));
+
+        const oklchCss = computed(() => `oklch(${oklch.l} ${oklch.c} ${oklch.h})`);
+
+        const oklchHex = ref('#0066ff');
+        function updateHex() {
+          try {
+            const el = document.createElement('div');
+            el.style.color = oklchCss.value;
+            document.body.appendChild(el);
+            const c = getComputedStyle(el).color;
+            document.body.removeChild(el);
+            const m = c.match(/rgb\((\d+),\s*(\d+),\s*(\d+)\)/);
+            if (m) oklchHex.value = '#' + m.slice(1, 4).map(v => parseInt(v).toString(16).padStart(2, '0')).join('');
+          } catch (e) {}
+        }
+        watch([() => oklch.l, () => oklch.c, () => oklch.h], () => requestAnimationFrame(updateHex));
+
+        const scale = computed(() => {
+          const steps = [
+            { l: 0.97, c: 0.03, label: '50' },
+            { l: 0.78, c: 0.12, label: '300' },
+            { l: 0.55, c: 0.20, label: '500' },
+            { l: 0.40, c: 0.16, label: '700' },
+            { l: 0.22, c: 0.08, label: '900' }
+          ];
+          return steps.map(s => ({ ...s, css: `oklch(${s.l} ${s.c} ${scaleH.value})` }));
+        });
+
+        const namingLayers = [
+          { id: 'base', name: 'Base 基底層', summary: '純色，最穩定',
+            example: `{
+  "color": {
+    "blue": {
+      "500": { "$value": "oklch(0.55 0.22 264)", "$type": "color" }
+    }
+  }
+}` },
+          { id: 'alias', name: 'Alias 語意層', summary: '主色、危險、表層 — 表達設計意圖',
+            example: `{
+  "color": {
+    "primary": { "$value": "{color.blue.500}", "$type": "color" },
+    "danger":  { "$value": "{color.red.500}",  "$type": "color" }
+  }
+}` },
+          { id: 'comp', name: 'Component 元件層', summary: '最具體，加上元件上下文',
+            example: `{
+  "color": {
+    "button": {
+      "primary": {
+        "bg":     { "$value": "{color.primary}",       "$type": "color" },
+        "bgHover":{ "$value": "{color.primary-hover}", "$type": "color" }
+      }
+    }
+  }
+}` }
+        ];
+
+        const currentSlide = computed(() => slides[currentIndex.value]);
+        const atFirst = computed(() => currentIndex.value === 0);
+        const atLast = computed(() => currentIndex.value === slides.length - 1);
+
+        function next() { if (atLast.value) window.location.href = NEXT_CHAPTER; else { currentIndex.value++; pageInput.value = currentIndex.value + 1; } }
+        function prev() { if (atFirst.value) window.location.href = PREV_CHAPTER; else { currentIndex.value--; pageInput.value = currentIndex.value + 1; } }
+        function jumpTo() { const n = Math.max(1, Math.min(slides.length, pageInput.value)); currentIndex.value = n - 1; pageInput.value = n; }
+        function onKey(e) { if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return; if (e.key === 'ArrowLeft') prev(); if (e.key === 'ArrowRight') next(); }
+        watch(currentIndex, (v) => { localStorage.setItem('dt-tutorial-' + CHAPTER_ID, v); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+        function toggleTheme() { theme.value = theme.value === 'light' ? 'dark' : 'light'; document.documentElement.setAttribute('data-theme', theme.value); localStorage.setItem('dt-tutorial-theme', theme.value); }
+
+        onMounted(() => {
+          const savedTheme = localStorage.getItem('dt-tutorial-theme');
+          if (savedTheme) { theme.value = savedTheme; document.documentElement.setAttribute('data-theme', savedTheme); }
+          if (window.location.hash === '#last') {
+            currentIndex.value = slides.length - 1; pageInput.value = slides.length;
+          } else {
+            const saved = localStorage.getItem('dt-tutorial-' + CHAPTER_ID);
+            if (saved !== null) { const n = parseInt(saved, 10); if (!isNaN(n) && n >= 0 && n < slides.length) { currentIndex.value = n; pageInput.value = n + 1; } }
+          }
+          window.addEventListener('keydown', onKey);
+          updateHex();
+        });
+        onUnmounted(() => window.removeEventListener('keydown', onKey));
+
+        return {
+          theme, currentIndex, currentSlide, slides, pageInput, atFirst, atLast,
+          selectedCs, compSpaces, currentCs,
+          oklch, oklchCss, oklchHex,
+          scaleH, scale,
+          selectedLayer, namingLayers,
+          next, prev, jumpTo, toggleTheme
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CH 01 · Format 模組 · Design Tokens 教學</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script type="importmap">
+    { "imports": { "vue": "https://unpkg.com/vue@3.4.27/dist/vue.esm-browser.prod.js" } }
+  </script>
+  <style>
+    :root {
+      --color-bg: oklch(0.98 0 0);
+      --color-surface: oklch(1 0 0);
+      --color-text: oklch(0.2 0 0);
+      --color-text-muted: oklch(0.5 0 0);
+      --color-border: oklch(0.9 0 0);
+      --color-primary: oklch(0.55 0.22 264);
+      --color-primary-soft: oklch(0.93 0.06 264);
+      --color-code-bg: oklch(0.96 0 0);
+      --color-spec: oklch(0.55 0.22 264);
+    }
+    [data-theme="dark"] {
+      --color-bg: oklch(0.15 0 0);
+      --color-surface: oklch(0.2 0 0);
+      --color-text: oklch(0.95 0 0);
+      --color-text-muted: oklch(0.65 0 0);
+      --color-border: oklch(0.3 0 0);
+      --color-code-bg: oklch(0.12 0 0);
+      --color-primary-soft: oklch(0.25 0.1 264);
+    }
+    body { background: var(--color-bg); color: var(--color-text); font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif; margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+    .surface { background: var(--color-surface); border: 1px solid var(--color-border); }
+    code { background: var(--color-code-bg); padding: 1px 6px; border-radius: 4px; font-size: 0.9em; font-family: ui-monospace, "SF Mono", monospace; }
+    pre { background: var(--color-code-bg); padding: 14px; border-radius: 8px; overflow-x: auto; font-size: 0.85rem; line-height: 1.55; }
+    pre code { padding: 0; background: transparent; }
+    .spec-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--color-primary-soft); color: var(--color-spec); padding: 4px 12px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+    .slide-enter { animation: fadeIn 0.25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .progress-bar { height: 3px; background: var(--color-border); position: relative; overflow: hidden; }
+    .progress-fill { height: 100%; background: linear-gradient(90deg, var(--color-primary), oklch(0.65 0.2 30)); transition: width 0.3s ease; }
+    .nav-btn { transition: all 0.15s; }
+    .nav-btn:not(:disabled):hover { transform: translateY(-1px); }
+    .nav-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+    .micro-card { cursor: pointer; transition: all 0.15s; border: 2px solid transparent; }
+    .micro-card.active { border-color: var(--color-primary); background: var(--color-primary-soft); }
+    .micro-card:not(.active):hover { border-color: var(--color-border); }
+    .swatch { width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--color-border); display: inline-block; vertical-align: middle; }
+    textarea.code-input { background: var(--color-code-bg); color: var(--color-text); border: 1px solid var(--color-border); font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.55; border-radius: 8px; padding: 12px; width: 100%; }
+    .alias-chain { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .alias-node { padding: 4px 10px; border-radius: 6px; background: var(--color-surface); border: 1px solid var(--color-border); font-family: ui-monospace, monospace; font-size: 12px; }
+    .alias-arrow { color: var(--color-text-muted); font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div id="app" class="flex-1 flex flex-col">
+    <header class="surface border-x-0 border-t-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-4 text-sm">
+        <a href="index.html" class="hover:underline" :style="{ color: 'var(--color-text-muted)' }">← 封面</a>
+        <span class="font-bold">第 1 章 · Format</span>
+        <div class="flex-1 progress-bar rounded-full">
+          <div class="progress-fill" :style="{ width: ((currentIndex + 1) / slides.length * 100) + '%' }"></div>
+        </div>
+        <span class="font-mono text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ currentIndex + 1 }} / {{ slides.length }}</span>
+        <button @click="toggleTheme" class="px-2 py-1 rounded border" :style="{ borderColor: 'var(--color-border)' }">{{ theme === 'dark' ? '☀' : '🌙' }}</button>
+      </div>
+    </header>
+
+    <main class="flex-1 flex items-start justify-center p-6 md:p-10">
+      <article :key="currentIndex" class="slide-enter w-full max-w-4xl">
+        <div class="mb-4 flex flex-wrap items-center gap-2">
+          <span class="spec-badge"><span>📖</span><span>{{ currentSlide.spec }}</span></span>
+          <a v-if="currentSlide.specUrl" :href="currentSlide.specUrl" target="_blank"
+             class="text-xs hover:underline" :style="{ color: 'var(--color-text-muted)' }">查看原文 ↗</a>
+        </div>
+        <h1 class="text-3xl md:text-4xl font-bold mb-6 leading-tight">{{ currentSlide.title }}</h1>
+        <div class="prose-content" v-html="currentSlide.body"></div>
+
+        <!-- DEMO: hex 即時改 (slide 'minimal-token') -->
+        <div v-if="currentSlide.id === 'minimal-token'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-2" :style="{ color: 'var(--color-text-muted)' }">🎮 試試：改下面的 hex 值，看上方 swatch 即時變化</p>
+          <div class="flex items-center gap-3">
+            <input v-model="liveHex" type="text" maxlength="9"
+                   class="px-3 py-2 rounded font-mono text-sm border w-32"
+                   :style="{ background: 'var(--color-bg)', borderColor: 'var(--color-border)' }">
+            <span class="swatch" :style="{ background: liveHex }"></span>
+            <input type="color" v-model="liveHex" class="w-10 h-10 rounded cursor-pointer">
+          </div>
+          <pre class="mt-3"><code>{
+  "color": {
+    "brand": {
+      "primary": {
+        "$value": "{{ liveHex }}",
+        "$type": "color"
+      }
+    }
+  }
+}</code></pre>
+        </div>
+
+        <!-- DEMO: alias 鏈 (slide 'alias') -->
+        <div v-if="currentSlide.id === 'alias'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 點任一節點看別名解析鏈</p>
+          <div class="space-y-2">
+            <div v-for="t in aliasTokens" :key="t.name"
+                 @click="selectedAlias = t.name"
+                 class="micro-card rounded-lg p-3 surface flex items-center gap-3"
+                 :class="{ active: selectedAlias === t.name }">
+              <span class="swatch" :style="{ background: resolveAlias(t.name) }"></span>
+              <span class="font-mono text-xs flex-1">{{ t.name }}</span>
+              <span class="text-xs" :style="{ color: 'var(--color-text-muted)' }">{{ t.value }}</span>
+            </div>
+          </div>
+          <div class="mt-4 p-3 rounded-lg" :style="{ background: 'var(--color-code-bg)' }">
+            <p class="text-xs font-bold mb-2" :style="{ color: 'var(--color-text-muted)' }">解析鏈</p>
+            <div class="alias-chain">
+              <template v-for="(node, i) in aliasChain" :key="i">
+                <span class="alias-node">{{ node }}</span>
+                <span v-if="i < aliasChain.length - 1" class="alias-arrow">→</span>
+              </template>
+            </div>
+            <p class="text-xs mt-2" :style="{ color: 'var(--color-text-muted)' }">最終值：<code>{{ resolveAlias(selectedAlias) }}</code></p>
+          </div>
+        </div>
+
+        <!-- DEMO: $type 繼承 (slide 'type-inherit') -->
+        <div v-if="currentSlide.id === 'type-inherit'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-2" :style="{ color: 'var(--color-text-muted)' }">🎮 切換 Group 是否有 <code>$type</code>，看子 token 繼承</p>
+          <div class="flex gap-2 mb-3">
+            <button @click="typeOnGroup = true"
+                    class="micro-card px-3 py-1.5 rounded text-xs surface"
+                    :class="{ active: typeOnGroup }">Group 有 $type</button>
+            <button @click="typeOnGroup = false"
+                    class="micro-card px-3 py-1.5 rounded text-xs surface"
+                    :class="{ active: !typeOnGroup }">Group 無 $type</button>
+          </div>
+<pre><code>{{ typeInheritJson }}</code></pre>
+          <p class="text-xs mt-2" :style="{ color: 'var(--color-text-muted)' }">{{ typeOnGroup ? '✓ 子 token 自動繼承 color' : '⚠ 子 token 需各自寫 $type，或工具會跳警告' }}</p>
+        </div>
+
+        <!-- DEMO: Composite typography (slide 'composite') -->
+        <div v-if="currentSlide.id === 'composite'" class="mt-6 surface rounded-xl p-4">
+          <p class="text-xs mb-3" :style="{ color: 'var(--color-text-muted)' }">🎮 拉滑桿改 typography 子欄位，看右側即時預覽</p>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="space-y-2">
+              <label class="text-xs block">fontSize <input type="range" min="12" max="48" v-model.number="typo.size" class="ml-2"> {{ typo.size }}px</label>
+              <label class="text-xs block">fontWeight <input type="range" min="100" max="900" step="100" v-model.number="typo.weight" class="ml-2"> {{ typo.weight }}</label>
+              <label class="text-xs block">lineHeight <input type="range" min="1" max="2" step="0.1" v-model.number="typo.lh" class="ml-2"> {{ typo.lh }}</label>
+            </div>
+            <div class="p-3 rounded" :style="{ background: 'var(--color-code-bg)', fontSize: typo.size + 'px', fontWeight: typo.weight, lineHeight: typo.lh }">
+              The quick brown fox jumps over the lazy dog
+            </div>
+          </div>
+<pre class="mt-3"><code>{{ typoJson }}</code></pre>
+        </div>
+      </article>
+    </main>
+
+    <footer class="surface border-x-0 border-b-0">
+      <div class="max-w-4xl mx-auto px-6 py-3 flex items-center gap-3">
+        <button @click="prev" class="nav-btn px-4 py-2 rounded-lg text-sm font-medium border"
+                :style="{ borderColor: 'var(--color-border)' }">
+          {{ atFirst ? '← 上一章' : '← 上一頁' }}
+        </button>
+        <div class="flex-1 flex items-center justify-center gap-2 text-sm">
+          <span :style="{ color: 'var(--color-text-muted)' }">跳到</span>
+          <input v-model.number="pageInput" @keyup.enter="jumpTo" type="number" :min="1" :max="slides.length"
+                 class="w-14 px-2 py-1 rounded border text-center"
+                 :style="{ background: 'var(--color-bg)', borderColor: 'var(--color-border)', color: 'var(--color-text)' }">
+          <span :style="{ color: 'var(--color-text-muted)' }">/ {{ slides.length }}</span>
+        </div>
+        <button @click="next" class="nav-btn px-4 py-2 rounded-lg text-sm font-bold"
+                :style="{ background: 'var(--color-primary)', color: 'white' }">
+          {{ atLast ? '進入第 2 章 →' : '下一頁 →' }}
+        </button>
+      </div>
+      <div class="text-center pb-3 text-xs" :style="{ color: 'var(--color-text-muted)' }">
+        鍵盤 <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">←</kbd> / <kbd class="px-1.5 py-0.5 rounded border" :style="{ borderColor: 'var(--color-border)' }">→</kbd> 翻頁 · 進度自動存
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { createApp, ref, computed, reactive, onMounted, onUnmounted, watch } from 'vue';
+    const SPEC_BASE = 'https://www.designtokens.org/tr/2025.10/';
+    const CHAPTER_ID = '01';
+    const NEXT_CHAPTER = '02-color.html';
+    const PREV_CHAPTER = '00-overview.html#last';
+
+    createApp({
+      setup() {
+        const theme = ref('light');
+        const currentIndex = ref(0);
+        const pageInput = ref(1);
+        const liveHex = ref('#0066ff');
+        const selectedAlias = ref('color.action.default');
+        const typeOnGroup = ref(true);
+        const typo = reactive({ size: 24, weight: 700, lh: 1.2 });
+
+        const slides = [
+          { id: 'cover',
+            spec: 'SPEC § Format 章節導語',
+            specUrl: SPEC_BASE + 'format/',
+            title: 'Format 模組 — tokens.json 怎麼寫',
+            body: `<p class="text-lg mb-4" style="color: var(--color-text-muted)">這一章學會 SPEC 的「JSON 基底語法」。</p>
+              <ul class="space-y-2 mb-6">
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>$value / $type / $description / $extensions 四個基本欄位</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>Group：用巢狀 object 做命名空間</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>Alias：別名引用語法 {a.b.c}</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>Composite Types：typography / shadow / border…</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">→</span>用 Style Dictionary v5 跑出 CSS variables</li>
+              </ul>
+              <div class="surface rounded-xl p-4 text-sm" style="background: var(--color-primary-soft); border-color: transparent;">
+                本章共 12 頁，後半會引入 Style Dictionary 與一些進階語法。
+              </div>` },
+
+          { id: 'minimal-token',
+            spec: 'SPEC § Format §3 Design Token',
+            specUrl: SPEC_BASE + 'format/#design-token',
+            title: '最小可行的 Token',
+            body: `<p class="mb-3">下面是合法的 DTCG token 檔（存成 <code>tokens.json</code> 就能用）：</p>
+              <ul class="space-y-1 text-sm mb-4" style="color: var(--color-text-muted)">
+                <li>· 巢狀 object 像命名空間（<code>color → brand → primary</code>）</li>
+                <li>· 葉節點有 <code>$value</code> 就是一顆 token</li>
+                <li>· <code>$</code> 開頭的 key 是 DTCG 保留字，避免跟你的分類撞名</li>
+              </ul>` },
+
+          { id: 'four-props',
+            spec: 'SPEC § Format §3 Token Properties',
+            specUrl: SPEC_BASE + 'format/#additional-token-properties',
+            title: 'Token 的四個基本欄位',
+            body: `<div class="overflow-hidden surface rounded-xl mb-4">
+              <table class="w-full text-sm">
+                <thead><tr style="background: var(--color-code-bg)">
+                  <th class="text-left p-3">欄位</th><th class="text-left p-3">必填</th><th class="text-left p-3">說明</th>
+                </tr></thead>
+                <tbody>
+                  <tr class="border-t" style="border-color: var(--color-border)">
+                    <td class="p-3 font-mono">$value</td><td class="p-3">✅</td><td class="p-3 text-xs" style="color: var(--color-text-muted)">實際值。可以是字串、數字、物件、或別名引用</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)">
+                    <td class="p-3 font-mono">$type</td><td class="p-3">建議</td><td class="p-3 text-xs" style="color: var(--color-text-muted)">型別。例：color / dimension / fontFamily / duration</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)">
+                    <td class="p-3 font-mono">$description</td><td class="p-3">選</td><td class="p-3 text-xs" style="color: var(--color-text-muted)">一句說明，會被工具拿去產文檔</td></tr>
+                  <tr class="border-t" style="border-color: var(--color-border)">
+                    <td class="p-3 font-mono">$extensions</td><td class="p-3">選</td><td class="p-3 text-xs" style="color: var(--color-text-muted)">自家工具自由欄位，命名空間用 reverse-DNS</td></tr>
+                </tbody>
+              </table>
+            </div>
+<pre><code>{
+  "color": {
+    "brand": {
+      "primary": {
+        "$value": "#0066ff",
+        "$type": "color",
+        "$description": "品牌主色，用於 CTA",
+        "$extensions": {
+          "com.figma.tokens-studio": { "modify": { "type": "lighten" } }
+        }
+      }
+    }
+  }
+}</code></pre>` },
+
+          { id: 'group',
+            spec: 'SPEC § Format §4 Groups',
+            specUrl: SPEC_BASE + 'format/#groups',
+            title: 'Group：巢狀就是命名空間',
+            body: `<p class="mb-4">任何沒有 <code>$value</code> 的 object 都叫 <strong>Group</strong>。可無限巢狀，常見三層：</p>
+<pre><code>color
+├── brand
+│   ├── primary       ← token
+│   └── secondary     ← token
+├── semantic
+│   ├── danger        ← token
+│   └── success       ← token
+└── neutral
+    ├── 50            ← token
+    ├── 100           ← token
+    └── ...</code></pre>
+              <p class="text-sm mt-4" style="color: var(--color-text-muted)">
+                Style Dictionary 會把巢狀 path 用 <code>-</code> 連接，產出 <code>--color-brand-primary</code> 這樣的 CSS variable 名稱。
+              </p>` },
+
+          { id: 'type-inherit',
+            spec: 'SPEC § Format §4 Type Inheritance',
+            specUrl: SPEC_BASE + 'format/#groups',
+            title: '$type 可以繼承自 Group',
+            body: `<p class="mb-4"><code>$type</code> 寫在 Group 上，子 token 全部繼承。DRY 但要小心：換 Group 父層 type 會影響所有子 token。</p>` },
+
+          { id: 'alias',
+            spec: 'SPEC § Format §5 Aliases / References',
+            specUrl: SPEC_BASE + 'format/#aliases-references',
+            title: '別名 Alias：一個值打通整棵樹',
+            body: `<p class="mb-3">用大括號加 dot path 引用另一顆 token：</p>
+<pre><code>{
+  "color": {
+    "brand":  { "primary": { "$value": "#0066ff", "$type": "color" } },
+    "action": {
+      "default": { "$value": "{color.brand.primary}", "$type": "color" },
+      "hover":   { "$value": "{color.brand.primary}", "$type": "color" }
+    }
+  }
+}</code></pre>
+              <ul class="space-y-1 text-sm mt-4" style="color: var(--color-text-muted)">
+                <li>· brand.primary 改色，action.default / hover 自動跟著變</li>
+                <li>· 這是 <strong>base / alias / component</strong> 三層架構的基礎</li>
+                <li>· 別名可串連，但工具會偵測循環引用</li>
+              </ul>` },
+
+          { id: 'pointer-ref',
+            spec: 'SPEC § Format §5 JSON Pointer',
+            specUrl: SPEC_BASE + 'format/#json-pointer',
+            title: '進階引用：JSON Pointer $ref',
+            body: `<p class="mb-3">SPEC 還定義第二種引用語法，用 JSON Pointer (RFC 6901) 指到任意深層欄位：</p>
+<pre><code>{
+  "shadow": {
+    "elevation-1": {
+      "$type": "shadow",
+      "$value": {
+        "color": { "$ref": "#/color/neutral/900/$value" },
+        "offsetX": "0px", "offsetY": "2px",
+        "blur": "4px", "spread": "0px"
+      }
+    }
+  }
+}</code></pre>
+              <div class="grid md:grid-cols-2 gap-3 mt-4">
+                <div class="surface rounded-lg p-3">
+                  <p class="text-xs font-bold mb-1">大括號 {a.b.c}</p>
+                  <p class="text-xs" style="color: var(--color-text-muted)">只能引用「另一顆完整的 token」。SD v5 ✅ 原生支援</p>
+                </div>
+                <div class="surface rounded-lg p-3">
+                  <p class="text-xs font-bold mb-1">JSON Pointer $ref</p>
+                  <p class="text-xs" style="color: var(--color-text-muted)">可引用任意 sub-property。SD v5 ❌ 需 preprocessor</p>
+                </div>
+              </div>
+              <p class="text-xs mt-3" style="color: var(--color-text-muted)">💡 實務建議：日常用大括號別名，需要引用 composite token sub-property 時才用 $ref。</p>` },
+
+          { id: 'types',
+            spec: 'SPEC § Format §6 Types',
+            specUrl: SPEC_BASE + 'format/#types',
+            title: 'SPEC 內建的基本型別',
+            body: `<p class="mb-3">SPEC 定義了一組「原始型別」：</p>
+              <div class="grid md:grid-cols-2 gap-3 text-sm">
+                <div class="surface rounded-lg p-3"><strong class="font-mono">color</strong> <span style="color: var(--color-text-muted)">→ #0066ff 或 color object</span></div>
+                <div class="surface rounded-lg p-3"><strong class="font-mono">dimension</strong> <span style="color: var(--color-text-muted)">→ "16px" / "1rem"</span></div>
+                <div class="surface rounded-lg p-3"><strong class="font-mono">fontFamily</strong> <span style="color: var(--color-text-muted)">→ "Inter" 或 string[]</span></div>
+                <div class="surface rounded-lg p-3"><strong class="font-mono">fontWeight</strong> <span style="color: var(--color-text-muted)">→ 100–900 或 "bold"</span></div>
+                <div class="surface rounded-lg p-3"><strong class="font-mono">duration</strong> <span style="color: var(--color-text-muted)">→ "200ms" / "0.2s"</span></div>
+                <div class="surface rounded-lg p-3"><strong class="font-mono">cubicBezier</strong> <span style="color: var(--color-text-muted)">→ [0.4, 0, 0.2, 1]</span></div>
+                <div class="surface rounded-lg p-3"><strong class="font-mono">number</strong> <span style="color: var(--color-text-muted)">→ 1.5（比例、倍數）</span></div>
+              </div>
+              <p class="text-sm mt-4" style="color: var(--color-text-muted)">下一頁看「複合型別」(Composite types)。</p>` },
+
+          { id: 'composite',
+            spec: 'SPEC § Format §7 Composite Types',
+            specUrl: SPEC_BASE + 'format/#composite-types',
+            title: 'Composite Types：複合型 Token',
+            body: `<p class="mb-3">有些設計值天生由多個欄位組成。SPEC 為它們定義固定結構：</p>
+              <ul class="space-y-1 text-sm mb-4" style="color: var(--color-text-muted)">
+                <li>🅰️ <code>typography</code> — fontFamily + size + weight + lineHeight + letterSpacing</li>
+                <li>🌫 <code>shadow</code> — color + offsetX/Y + blur + spread（可陣列疊加）</li>
+                <li>📏 <code>border</code> — color + width + style</li>
+                <li>⏱ <code>transition</code> — duration + delay + timingFunction</li>
+                <li>🌈 <code>gradient</code> — colorStops[]</li>
+                <li>✒️ <code>strokeStyle</code> — SVG stroke 屬性</li>
+              </ul>` },
+
+          { id: 'sd-intro',
+            spec: 'SPEC 規範 + 工具實作 (Style Dictionary v5)',
+            specUrl: 'https://styledictionary.com/',
+            title: '進到 Style Dictionary v5',
+            body: `<p class="mb-3">SPEC 只定義 JSON 格式，<strong>真正把 JSON 轉成 CSS / TS / Swift 多平台檔的是工具</strong>。Style Dictionary v5 是業界主流。</p>
+              <p class="mb-3 text-sm" style="color: var(--color-text-muted)">⚠️ <strong>重要</strong>：SD v5 預設只認自家舊格式（<code>value</code> 而非 <code>$value</code>）。要讀 DTCG 格式需要 <code>@tokens-studio/sd-transforms</code> 提供的 preprocessor。</p>
+<pre><code># Step 1: 裝套件
+pnpm add -D style-dictionary @tokens-studio/sd-transforms</code></pre>
+              <p class="mt-4 text-sm">下一頁看設定檔。</p>` },
+
+          { id: 'sd-config',
+            spec: 'Style Dictionary v5 設定（搭配 DTCG）',
+            specUrl: 'https://styledictionary.com/reference/hooks/preprocessors/',
+            title: 'SD 設定檔（必填 register）',
+            body: `<p class="mb-3"><code>style-dictionary.config.mjs</code>：</p>
+<pre><code>import StyleDictionary from 'style-dictionary';
+import { register } from '@tokens-studio/sd-transforms';
+
+// ⚠️ 必須在用 preprocessors: ['tokens-studio'] 之前 register
+register(StyleDictionary);
+
+export default {
+  source: ['tokens/**/*.json'],
+  preprocessors: ['tokens-studio'],
+  platforms: {
+    css: {
+      transformGroup: 'css',
+      buildPath: 'assets/css/',
+      files: [{
+        destination: 'tokens.css',
+        format: 'css/variables'
+      }]
+    }
+  }
+};</code></pre>
+              <p class="text-xs mt-3" style="color: var(--color-text-muted)">⚠️ 跳過 <code>register()</code> 直接用 <code>preprocessors: ['tokens-studio']</code> → SD 會丟錯 <code>Preprocessor not found</code>。初學者最常踩這坑。</p>` },
+
+          { id: 'sd-run',
+            spec: 'Style Dictionary build 輸出',
+            specUrl: 'https://styledictionary.com/',
+            title: '跑 SD，看 CSS 自動產出',
+            body: `<pre><code>pnpm style-dictionary build</code></pre>
+              <p class="mt-3 mb-2 text-sm">會產出 <code>assets/css/tokens.css</code>：</p>
+<pre><code>:root {
+  --color-brand-primary: #0066ff;
+  --color-action-default: #0066ff;
+  --color-action-hover: #0066ff;
+}</code></pre>
+              <p class="mt-4 text-sm" style="color: var(--color-text-muted)">
+                · 別名自動解析成實際值<br>
+                · 巢狀 path 用 <code>-</code> 連接成 CSS variable 名稱<br>
+                · 接下來在 Nuxt 任一 <code>.vue</code> 元件就能用 <code>var(--color-brand-primary)</code>
+              </p>` },
+
+          { id: 'next',
+            spec: '進入 Color 模組',
+            specUrl: SPEC_BASE + 'color/',
+            title: '本章 ✅ 完成！下一站：Color 模組',
+            body: `<p class="mb-4 text-lg">本章你學會了：</p>
+              <ul class="space-y-2 text-sm mb-6">
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Token 四個基本欄位 (<code>$value</code> / <code>$type</code> / <code>$description</code> / <code>$extensions</code>)</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Group 巢狀結構與 $type 繼承</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> 別名語法 <code>{a.b.c}</code> 與 JSON Pointer <code>$ref</code></li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Composite types (typography / shadow / …)</li>
+                <li class="flex gap-2"><span style="color: var(--color-primary)">✓</span> Style Dictionary v5 + sd-transforms 跑 build</li>
+              </ul>
+              <div class="surface rounded-xl p-5" style="background: var(--color-primary-soft);">
+                <p class="font-bold mb-2">下一章：Color 模組 (10 頁)</p>
+                <p class="text-sm" style="color: var(--color-text-muted)">為什麼 #0066ff 不夠用？SPEC 14 種色彩空間哪幾個你「現在就會用到」？OKLCH 為什麼是 2026 甜蜜點？</p>
+              </div>` }
+        ];
+
+        // Alias data
+        const aliasTokens = [
+          { name: 'color.blue-500', value: 'oklch(0.55 0.22 264)' },
+          { name: 'color.brand.primary', value: '{color.blue-500}' },
+          { name: 'color.action.default', value: '{color.brand.primary}' },
+          { name: 'color.action.hover', value: '{color.brand.primary}' }
+        ];
+
+        function resolveAlias(name, depth = 0) {
+          if (depth > 5) return '(循環)';
+          const t = aliasTokens.find(x => x.name === name);
+          if (!t) return name;
+          if (typeof t.value === 'string' && t.value.startsWith('{')) {
+            return resolveAlias(t.value.slice(1, -1), depth + 1);
+          }
+          return t.value;
+        }
+
+        const aliasChain = computed(() => {
+          const chain = [];
+          let cur = selectedAlias.value;
+          while (cur) {
+            chain.push(cur);
+            const t = aliasTokens.find(x => x.name === cur);
+            if (!t || typeof t.value !== 'string' || !t.value.startsWith('{')) break;
+            cur = t.value.slice(1, -1);
+            if (chain.length > 6) break;
+          }
+          return chain;
+        });
+
+        // Type inheritance demo
+        const typeInheritJson = computed(() => {
+          if (typeOnGroup.value) {
+            return `{
+  "color": {
+    "$type": "color",         // 在 Group 上
+    "brand": {
+      "primary":   { "$value": "#0066ff" },   // 繼承 color
+      "secondary": { "$value": "#ff6b00" }    // 繼承 color
+    },
+    "neutral": {
+      "50":  { "$value": "#fafafa" },          // 繼承 color
+      "900": { "$value": "#171717" }           // 繼承 color
+    }
+  }
+}`;
+          } else {
+            return `{
+  "color": {
+    "brand": {
+      "primary":   { "$value": "#0066ff", "$type": "color" },   // 各自寫
+      "secondary": { "$value": "#ff6b00", "$type": "color" }    // 各自寫
+    },
+    "neutral": {
+      "50":  { "$value": "#fafafa", "$type": "color" },           // 各自寫
+      "900": { "$value": "#171717", "$type": "color" }            // 各自寫
+    }
+  }
+}`;
+          }
+        });
+
+        // Typography composite demo
+        const typoJson = computed(() =>
+          JSON.stringify({
+            typography: {
+              'heading-1': {
+                $type: 'typography',
+                $value: {
+                  fontFamily: 'Inter',
+                  fontSize: typo.size + 'px',
+                  fontWeight: typo.weight,
+                  lineHeight: typo.lh
+                }
+              }
+            }
+          }, null, 2)
+        );
+
+        const currentSlide = computed(() => slides[currentIndex.value]);
+        const atFirst = computed(() => currentIndex.value === 0);
+        const atLast = computed(() => currentIndex.value === slides.length - 1);
+
+        function next() {
+          if (atLast.value) { window.location.href = NEXT_CHAPTER; }
+          else { currentIndex.value++; pageInput.value = currentIndex.value + 1; }
+        }
+        function prev() {
+          if (atFirst.value) { window.location.href = PREV_CHAPTER; }
+          else { currentIndex.value--; pageInput.value = currentIndex.value + 1; }
+        }
+        function jumpTo() {
+          const n = Math.max(1, Math.min(slides.length, pageInput.value));
+          currentIndex.value = n - 1;
+          pageInput.value = n;
+        }
+        function onKey(e) {
+          if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+          if (e.key === 'ArrowLeft') prev();
+          if (e.key === 'ArrowRight') next();
+        }
+        watch(currentIndex, (v) => {
+          localStorage.setItem('dt-tutorial-' + CHAPTER_ID, v);
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+        });
+        function toggleTheme() {
+          theme.value = theme.value === 'light' ? 'dark' : 'light';
+          document.documentElement.setAttribute('data-theme', theme.value);
+          localStorage.setItem('dt-tutorial-theme', theme.value);
+        }
+
+        onMounted(() => {
+          const savedTheme = localStorage.getItem('dt-tutorial-theme');
+          if (savedTheme) { theme.value = savedTheme; document.documentElement.setAttribute('data-theme', savedTheme); }
+          if (window.location.hash === '#last') {
+            currentIndex.value = slides.length - 1;
+            pageInput.value = slides.length;
+          } else {
+            const saved = localStorage.getItem('dt-tutorial-' + CHAPTER_ID);
+            if (saved !== null) {
+              const n = parseInt(saved, 10);
+              if (!isNaN(n) && n >= 0 && n < slides.length) {
+                currentIndex.value = n;
+                pageInput.value = n + 1;
+              }
+            }
+          }
+          window.addEventListener('keydown', onKey);
+        });
+        onUnmounted(() => window.removeEventListener('keydown', onKey));
+
+        return {
+          theme, currentIndex, currentSlide, slides, pageInput, atFirst, atLast,
+          liveHex, selectedAlias, aliasTokens, aliasChain, resolveAlias,
+          typeOnGroup, typeInheritJson, typo, typoJson,
+          next, prev, jumpTo, toggleTheme
+        };
+      }
+    }).mount('#app');
+  </script>
+</body>
+</html>

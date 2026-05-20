@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Design Tokens 互動式教學 · DTCG 2025.10</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --color-bg: oklch(0.98 0 0);
+      --color-surface: oklch(1 0 0);
+      --color-text: oklch(0.2 0 0);
+      --color-text-muted: oklch(0.5 0 0);
+      --color-border: oklch(0.9 0 0);
+      --color-primary: oklch(0.55 0.22 264);
+      --color-primary-hover: oklch(0.45 0.22 264);
+    }
+    [data-theme="dark"] {
+      --color-bg: oklch(0.15 0 0);
+      --color-surface: oklch(0.2 0 0);
+      --color-text: oklch(0.95 0 0);
+      --color-text-muted: oklch(0.65 0 0);
+      --color-border: oklch(0.3 0 0);
+    }
+    body {
+      background: var(--color-bg);
+      color: var(--color-text);
+      transition: background 0.2s, color 0.2s;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Microsoft JhengHei", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+    .gradient-bg {
+      position: fixed;
+      inset: 0;
+      z-index: -1;
+      background:
+        radial-gradient(ellipse at top left,  oklch(0.93 0.08 264) 0%, transparent 50%),
+        radial-gradient(ellipse at bottom right, oklch(0.93 0.08 30) 0%, transparent 50%);
+      opacity: 0.6;
+    }
+    [data-theme="dark"] .gradient-bg {
+      background:
+        radial-gradient(ellipse at top left,  oklch(0.25 0.1 264) 0%, transparent 50%),
+        radial-gradient(ellipse at bottom right, oklch(0.25 0.1 30) 0%, transparent 50%);
+    }
+    .start-btn {
+      transition: transform 0.15s, box-shadow 0.15s;
+    }
+    .start-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 32px oklch(0.55 0.22 264 / 0.35);
+    }
+    .module-pill {
+      background: var(--color-surface);
+      border: 1px solid var(--color-border);
+      transition: transform 0.15s;
+    }
+    .module-pill:hover { transform: translateY(-2px); }
+  </style>
+</head>
+<body>
+  <div class="gradient-bg"></div>
+
+  <div class="max-w-2xl text-center">
+    <p class="text-xs tracking-[0.3em] uppercase mb-3" style="color: var(--color-text-muted)">
+      DTCG Specification · 2025.10 · Final Community Group Report
+    </p>
+    <h1 class="text-5xl md:text-6xl font-bold mb-4 leading-tight">
+      Design Tokens<br>
+      <span style="background: linear-gradient(135deg, oklch(0.55 0.22 264), oklch(0.65 0.2 30)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">
+        互動式教學
+      </span>
+    </h1>
+    <p class="text-base md:text-lg mb-12 leading-relaxed" style="color: var(--color-text-muted)">
+      跟 W3C DTCG 2025.10 規格、Nuxt 3、Style Dictionary v5、Tailwind v4<br>
+      整合的 5 章教學 · 約 55 張 slide · 一步一步引導<br>
+      <span class="text-sm">每張 slide 都標示對應 SPEC 章節</span>
+    </p>
+
+    <a href="00-overview.html"
+       class="start-btn inline-block px-8 py-4 rounded-full font-bold text-lg shadow-lg"
+       style="background: var(--color-primary); color: white;">
+      開始學習 →
+    </a>
+
+    <div class="grid grid-cols-3 gap-3 mt-12 text-sm">
+      <div class="module-pill rounded-xl p-3">
+        <div class="font-bold" style="color: oklch(0.55 0.22 264)">📋 Format</div>
+        <div class="text-xs mt-1" style="color: var(--color-text-muted)">JSON 語法 · 別名 · Composite</div>
+      </div>
+      <div class="module-pill rounded-xl p-3">
+        <div class="font-bold" style="color: oklch(0.65 0.2 30)">🎨 Color</div>
+        <div class="text-xs mt-1" style="color: var(--color-text-muted)">14 色彩空間 · OKLCH</div>
+      </div>
+      <div class="module-pill rounded-xl p-3">
+        <div class="font-bold" style="color: oklch(0.6 0.2 145)">🔀 Resolver</div>
+        <div class="text-xs mt-1" style="color: var(--color-text-muted)">sets · modifiers</div>
+      </div>
+    </div>
+
+    <div class="mt-10 text-xs flex flex-wrap justify-center gap-4" style="color: var(--color-text-muted)">
+      <span>📖 5 章 · 55 slides</span>
+      <span>·</span>
+      <span>⌨️ ← → 鍵翻頁</span>
+      <span>·</span>
+      <span>💾 進度自動存</span>
+      <span>·</span>
+      <a href="00-overview.md" class="hover:underline">完整論述 (.md 版)</a>
+    </div>
+
+    <button onclick="toggleTheme()" class="mt-8 px-3 py-1.5 rounded-md text-xs border" style="border-color: var(--color-border); color: var(--color-text-muted)">
+      切換 light / dark
+    </button>
+  </div>
+
+  <script>
+    function toggleTheme() {
+      const cur = document.documentElement.getAttribute('data-theme');
+      const next = cur === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('dt-tutorial-theme', next);
+    }
+    const saved = localStorage.getItem('dt-tutorial-theme');
+    if (saved) document.documentElement.setAttribute('data-theme', saved);
+  </script>
+</body>
+</html>
